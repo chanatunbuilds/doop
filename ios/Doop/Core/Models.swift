@@ -51,6 +51,12 @@ public struct DesignFrame: Codable, Identifiable, Equatable, Sendable {
     public var pageId: String?
     public var hidden: Bool?
     public var locked: Bool?
+
+    /// Match web's isCanvasElement. Images and shapes have no artboard behind them.
+    public var isCanvasElement: Bool {
+        html.range(of: #"<body\b[^>]*\bdata-doop-canvas-element="#,
+                   options: [.regularExpression, .caseInsensitive]) != nil
+    }
 }
 
 /// What a prompt is about: the frame the person had selected when they asked, and
