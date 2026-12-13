@@ -84,6 +84,18 @@ function activateScripts(): void {
     for (const attr of old.attributes) s.setAttribute(attr.name, attr.value)
     s.textContent = old.textContent
     s.setAttribute('data-v-ran', '1')
+    /* An external script can start observing after the whole design is in
+       place. Give document observers a child-list change on first load so
+       they can generate styles without waiting for the next edit. */
+    if (s.src) {
+      s.addEventListener(
+        'load',
+        () => {
+          if (s.isConnected) document.head.appendChild(document.createComment('')).remove()
+        },
+        { once: true },
+      )
+    }
     old.parentNode!.replaceChild(s, old)
   }
 }
