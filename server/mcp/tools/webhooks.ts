@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { MAX_AGENT_WEBHOOKS_PER_CANVAS, WEBHOOK_EVENTS } from '../shared/webhooks.ts'
-import type { Canvas } from '../shared/types.ts'
-import type { CanvasRole } from '../shared/canvasRole.ts'
-import { hasDurableCanvasAccess } from './access.ts'
-import { captureFeature } from './featureEvents.ts'
-import { WebhookInputError, createWebhook, deleteWebhook, listCanvasWebhooks, testWebhook } from './webhooks.ts'
+import { MAX_AGENT_WEBHOOKS_PER_CANVAS, WEBHOOK_EVENTS } from '../../../shared/webhooks.ts'
+import type { Canvas } from '../../../shared/types.ts'
+import type { CanvasRole } from '../../../shared/canvasRole.ts'
+import { hasDurableCanvasAccess } from '../../access.ts'
+import { captureFeature } from '../../featureEvents.ts'
+import { WebhookInputError, createWebhook, deleteWebhook, listCanvasWebhooks, testWebhook } from '../../webhooks.ts'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 

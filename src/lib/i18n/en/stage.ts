@@ -155,4 +155,6 @@ export const stage = {
   replyPanelPlaceholder: 'Reply… @doop to ask the agent',
   replyTo: 'Reply to {name}',
   markResolved: 'Mark this thread as resolved',
+  resolveFailed: 'Couldn’t resolve the comment. Please try again.',
+  commentFailed: 'Couldn’t post your comment. Please write it again.',
 } as const

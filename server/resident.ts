@@ -1739,13 +1739,13 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: 'get_prototype',
     description:
-      'List the clickable-prototype wiring of this canvas: each page with its flow start frame, and every interaction (data-doop-on / data-doop-action attributes in frame HTML) with its trigger, action and target. Interactions whose target frame does not exist carry a problem; fix them with edit_frame_html. Call it after wiring a flow.',
+      'List the clickable-prototype wiring of this canvas: each page with its prototype_url and flow start frame, and every interaction (data-doop-on / data-doop-action attributes in frame HTML) with its trigger, action and target. Interactions whose target frame does not exist carry a problem; fix them with edit_frame_html. Call it after wiring a flow.',
     input_schema: jsonSchemaOf(SHARED_PARAMETERS.get_prototype),
   },
   {
     name: 'set_prototype_start',
     description:
-      "Choose the frame a page's clickable prototype starts on (the player at /c/<canvas>/proto opens there). Pass null as frame_id to clear it; the flow then starts on the page's top-left frame.",
+      "Choose the frame a page's clickable prototype starts on. Share the returned prototype_url to open that page at its flow start. Pass null as frame_id to clear it; the flow then starts on the page's top-left frame.",
     input_schema: jsonSchemaOf(SHARED_PARAMETERS.set_prototype_start),
   },
   {

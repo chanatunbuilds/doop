@@ -155,4 +155,6 @@ export const stage: Catalog['stage'] = {
   replyPanelPlaceholder: 'Responder… @doop para chamar o agente',
   replyTo: 'Responder a {name}',
   markResolved: 'Marcar esta conversa como resolvida',
+  resolveFailed: 'Não foi possível resolver o comentário. Tente novamente.',
+  commentFailed: 'Não foi possível publicar seu comentário. Escreva-o novamente.',
 }

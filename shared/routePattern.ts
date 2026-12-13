@@ -132,6 +132,7 @@ const ROUTES = [
   '/api/custom-providers/:id',
   '/api/custom-providers/models',
   '/api/custom-providers/test',
+  '/api/desktop/working-canvases',
   '/api/editor/connect',
   '/api/feedback/:id/retry',
   '/api/fonts',

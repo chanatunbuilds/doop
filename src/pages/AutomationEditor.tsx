@@ -24,7 +24,7 @@ import {
 } from '../../shared/automations'
 import { api, ApiError, type IntegrationsStatus } from '../lib/api'
 import { RUN_SHORTCUT_HINT, SAVE_SHORTCUT_HINT, isRunShortcut, pressedKey } from '../lib/keys'
-import { navigate } from '../App'
+import { navigate } from '../lib/navigate'
 import { posthog } from '../lib/posthog'
 import { FrameThumb } from '../components/FramePreview'
 import { BarDivider, TopBar, TopBarHome, TopBarTitle, barGhostBtn, barPrimaryBtn } from '../components/TopBar'

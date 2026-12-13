@@ -1034,6 +1034,19 @@ body[data-panel-resizing] * {
   }
 }
 
+/* Keep the last complete stage visible for the first few paints at a new
+   iframe density. A crossfade would show the incomplete paint through it.
+   Stage clips the capture to the viewport, including on a very large board. */
+.zoom-settle::view-transition {
+  pointer-events: none;
+}
+.zoom-settle::view-transition-group(*) {
+  animation-duration: 64ms;
+}
+.zoom-settle::view-transition-old(*) {
+  animation-timing-function: step-end;
+}
+
 /* Rail icons move once when their row is hovered or focused, each glyph in
    its own small way (drawn here in CSS over the Lucide markup). AppRail marks its two layouts with `data-icon-motion`; the
    selectors key on Lucide's per-glyph class and child order, so swapping a

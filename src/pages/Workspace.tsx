@@ -7,7 +7,7 @@ import type {
   WorkspaceSummary,
 } from '../../shared/types'
 import { billedSeats, formatUsd, TEAM_SEAT_PRICE, type WorkspaceStatus } from '../../shared/billing'
-import { navigate } from '../App'
+import { navigate } from '../lib/navigate'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { cancelLibraryResume, confirmLibraryResume } from '../lib/libraryResume'

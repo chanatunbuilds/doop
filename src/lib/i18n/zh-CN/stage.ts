@@ -155,4 +155,6 @@ export const stage: Catalog['stage'] = {
   replyPanelPlaceholder: '回复… 输入 @doop 询问 Agent',
   replyTo: '回复 {name}',
   markResolved: '将此讨论标为已解决',
+  resolveFailed: '无法解决评论。请重试。',
+  commentFailed: '评论未发送，请重新输入。',
 }

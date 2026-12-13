@@ -180,8 +180,10 @@ only run in the player):
   event.preventDefault(): the player then leaves that key press alone.
 - Use real frame ids from the canvas, never invented ones. Size overlay frames to the modal itself, not the page.
 - set_prototype_start picks the frame the flow starts on; get_prototype lists every interaction
-  and flags targets that do not exist — call it after wiring and fix what it flags. The player
-  lives at /c/<canvasId>/proto (append ?frame=<id> to open on a specific screen).`
+  and flags missing targets. After wiring, fix any problems and share the prototype_url returned
+  by set_prototype_start or listed on the chosen page in get_prototype. A ?page=<id> link follows
+  that page's flow start. Bare /c/<canvasId>/proto opens the first page. Use ?frame=<id> to link
+  directly to a screen.`
 
 /** How to use components — shared by the MCP guide and the resident agents' system prompt. */
 /** Where a frame's CSS goes. People edit a frame element by element, and the

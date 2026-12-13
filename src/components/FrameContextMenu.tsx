@@ -75,11 +75,12 @@ type FrameMenuItemsProps = FrameMenuProps & {
   setSavingApproval: (saving: boolean) => void
 }
 
-/** Right-click menu for a frame. FrameView owns the trigger, and passes the
- *  point the right-click happened at — Paste lands there.
+/** Right-click menu for a frame, opened by FrameView or a Layers row through
+ *  `useContextMenu`, which passes the point the right-click happened at —
+ *  Paste lands there.
  *
- *  Every frame and every Layers row keeps one mounted while closed, so it
- *  holds plain state alone: the store reads live in the items, which Radix
+ *  It is mounted only once it has been opened (and stays, for its dialogs,
+ *  until another menu opens); the store reads live in the items, which Radix
  *  mounts only while the menu is open. */
 export function FrameContextMenu({ frame, at, element }: FrameMenuProps) {
   /* the frames Export… acts on: this one, or the selection it belongs to */
