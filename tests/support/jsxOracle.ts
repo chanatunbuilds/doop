@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 /**
  * What a piece of JSX means, by the one authority on it: compiled by esbuild and rendered by
  * React DOM's server renderer. The converter (shared/jsxToHtml.ts) runs no code, so its output is
- * held against this, as markup here and as pixels in jsxImport.server.test.ts.
+ * held against this, as markup here and as pixels in paperImport.server.test.ts.
  */
 export function reactMarkup(source: string): string {
   const module = /^\s*</.test(source) ? `export default () => (<>${source}</>)` : source

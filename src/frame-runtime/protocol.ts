@@ -202,7 +202,8 @@ export type FrameRequestType = keyof FrameRequests
 
 /** what the editor posts to a frame's window */
 export type EditorMessage =
-  MessagesOf<FrameRequests, Sends, { reqId?: ReqId }> | MessagesOf<FrameCommands, FrameCommands>
+  | MessagesOf<FrameRequests, Sends, { reqId?: ReqId }>
+  | MessagesOf<FrameCommands, FrameCommands>
 
 /** what a frame's runtime posts to the editor's window */
 export type FrameMessage = MessagesOf<Replies, Replies, { reqId?: ReqId }> | MessagesOf<FrameEvents, FrameEvents>

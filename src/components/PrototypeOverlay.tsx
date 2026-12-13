@@ -25,7 +25,8 @@ import { t as translate, useT, type PlainMessageKey } from '@/lib/i18n'
  *  name or URL from the design as `text`, or a word of the editor's own as a
  *  `message` translated on render. A `missing` target wears the failure tint. */
 type LinkLabel = { icon: ComponentType<IconProps>; missing?: boolean } & (
-  { text: string } | { message: PlainMessageKey }
+  | { text: string }
+  | { message: PlainMessageKey }
 )
 
 /** A connector-less link's hotspot, waiting for its badge's place. */

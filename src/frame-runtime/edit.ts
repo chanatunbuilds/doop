@@ -223,8 +223,7 @@ export function installEdit(): void {
       ev.stopPropagation()
       const el = candidate(ev.target)
       if (el) activate(el, ev.clientX - bleed, ev.clientY - bleed, ev.detail > 1)
-      else if (pressedEditable)
-        return // the end of a text drag: keep the selection
+      else if (pressedEditable) return // the end of a text drag: keep the selection
       else {
         /* a click on nothing editable ends the edit, as a click outside a text
            box does in Figma. Only deactivating looked the same (no caret, no
