@@ -106,8 +106,10 @@ export interface CanvasMeta {
   createdAt: number
   updatedAt: number
   frameCount: number
-  /** most recently updated frame — render /i/<id>.jpg for a canvas preview */
+  /** Render /i/<id>.jpg?preview for a canvas preview. */
   previewFrameId?: string
+  /** Show the full width of an unusually wide banner instead of cropping it. */
+  fitPreview?: boolean
   /** agents that have worked on this canvas (most recent first) */
   agents?: { name: string; owner?: string; lastAt?: number }[]
   /** the owner first, then everyone invited — the home tile's avatar stack;

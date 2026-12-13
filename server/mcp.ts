@@ -1320,7 +1320,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
     {
       title: 'Set the canvas thumbnail',
       description:
-        'Pick the frame people see for this canvas on their dashboards and in search, as Figma\'s "Set as thumbnail" does: your strongest direction, the finished cover. Pass frame_id null to go back to the default, the first frame of the first page. get_canvas reports it as `thumbnailFrameId`.',
+        'Pick the frame people see for this canvas on their dashboards and in search, as Figma\'s "Set as thumbnail" does: your strongest direction, the finished cover. Pass frame_id null to go back to the default, the first suitable frame on the first nonempty page. get_canvas reports it as `thumbnailFrameId`.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),

@@ -96,7 +96,7 @@ export const canvases = pgTable('canvases', {
   /** the frame a person or agent picked as the canvas's thumbnail ("Set as
    *  thumbnail"); null = none picked */
   thumbnailFrameId: text('thumbnail_frame_id'),
-  /** the frame dashboards preview: the picked thumbnail, else the first frame
+  /** the frame dashboards preview: the picked thumbnail, else the first suitable frame
    *  of the first page in reading order (server/store.ts `refreshPreview`); kept
    *  here so a canvas lists its preview without its frames' HTML. '' = worked
    *  out, nothing to show; null = not worked out yet (the most recently edited

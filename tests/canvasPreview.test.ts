@@ -73,3 +73,16 @@ it('previews the picked thumbnail while that frame is there, hidden or not', () 
 it('previews nothing on a canvas without frames', () => {
   expect(preview(canvas([]))).toBeUndefined()
 })
+
+it('prefers a screen to banners, tiny annotations and tall strips on the same page', () => {
+  const frames = [
+    frame('banner', { width: 4520, height: 120 }),
+    frame('note', { y: 200 }),
+    frame('strip', { y: 400, width: 300, height: 2400 }),
+    frame('screen', { y: 3000, width: 390, height: 844 }),
+    frame('desktop', { y: 4000, width: 1440, height: 900 }),
+  ]
+  expect(preview(canvas(frames))).toBe('screen')
+  expect(preview(canvas(frames, { thumbnailFrameId: 'banner' }))).toBe('banner')
+  expect(preview(canvas(frames.slice(0, 3)))).toBe('banner')
+})

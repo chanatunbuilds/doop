@@ -15,6 +15,7 @@ public struct CanvasSummary: Codable, Identifiable, Hashable {
     public var updatedAt: Double
     public var frameCount: Int
     public var previewFrameId: String?
+    public var fitPreview: Bool?
     public var activeTasks: [CanvasTask]?
 }
 

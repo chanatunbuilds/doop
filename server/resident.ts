@@ -1751,7 +1751,7 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: 'set_canvas_thumbnail',
     description:
-      'Pick the frame people see for this canvas on their dashboards and in search ("Set as thumbnail"): the strongest direction, the finished cover. Pass null as frame_id to go back to the default, the first frame of the first page.',
+      'Pick the frame people see for this canvas on their dashboards and in search ("Set as thumbnail"): the strongest direction, the finished cover. Pass null as frame_id to go back to the default, the first suitable frame on the first nonempty page.',
     input_schema: jsonSchemaOf(SHARED_PARAMETERS.set_canvas_thumbnail),
   },
   {

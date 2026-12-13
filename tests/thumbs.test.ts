@@ -98,7 +98,7 @@ describe('thumbs', () => {
     finishPut()
     await p
     await tick()
-    expect(mocks.deleteObject).toHaveBeenCalledWith('thumb/purged-during-put.jpg')
+    expect(mocks.deleteObject).toHaveBeenCalledWith('thumb/v2-purged-during-put.jpg')
   })
 
   it('a stored thumb is stale once what the canvas supplies its frame changes, with no frame written', async () => {

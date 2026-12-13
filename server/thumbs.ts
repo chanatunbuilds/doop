@@ -5,13 +5,13 @@ import { stampRender } from './frameCompose.ts'
 import { renderStamp, stampCurrent, type RenderStamp } from './styleVersion.ts'
 
 /**
- * Persisted dashboard previews: `thumb/<frameId>.jpg` in byte storage,
+ * Persisted dashboard previews: `thumb/v2-<frameId>.jpg` in byte storage,
  * stale-while-revalidate on top.
  *
  * The stored object survives redeploys — which wipe the in-process image
  * cache — so a dashboard never shows blank tiles waiting on Chromium: a
  * possibly-stale thumbnail is served instantly and refreshed in the
- * background. The key is deliberately unversioned; freshness lives in the
+ * background. The key versions the render format only; freshness lives in the
  * in-memory `written` map (frameId → the render version the stored thumb
  * was rendered from). After a restart freshness is simply unknown, which
  * degrades to one background re-render per previewed frame — never to a
@@ -30,7 +30,7 @@ const MIN_REVALIDATE_MS = 30_000
 /** frames purged mid-render — a pending create must not re-persist them */
 const dead = new Set<string>()
 
-const keyFor = (frameId: string) => `thumb/${frameId}.jpg`
+const keyFor = (frameId: string) => `thumb/v2-${frameId}.jpg`
 
 /* Global bound on concurrent preview renders. Per-frame dedupe caps repeat
    requests but not breadth: a post-restart dashboard of 50 stale canvases
@@ -55,9 +55,12 @@ async function render(frame: Frame, stamp: RenderStamp): Promise<Buffer> {
     /* the html is read when the render starts, not when it was queued */
     const source = await store.renderSource(frame)
     stampRender(stamp, source)
-    return await renderFrame(source, Math.min(1, 640 / frame.width), {
+    // Preserve the gallery's full width and top crop. Bound density on tiny
+    // frames and the pixel cost of tall phone screens.
+    const scale = Math.min(3, 1200 / source.width, 1800 / Math.min(source.height, PREVIEW_MAX_HEIGHT))
+    return await renderFrame(source, scale, {
       type: 'jpeg',
-      quality: 70,
+      quality: 85,
       maxHeight: PREVIEW_MAX_HEIGHT,
       /* a dashboard tile can wait; an agent's screenshot should not */
       priority: 'background',
@@ -136,4 +139,5 @@ export function purge(frameId: string): void {
   written.delete(frameId)
   lastAttempt.delete(frameId)
   storage.deleteObject(keyFor(frameId)).catch(() => {})
+  storage.deleteObject(`thumb/${frameId}.jpg`).catch(() => {})
 }
