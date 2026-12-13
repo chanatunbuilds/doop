@@ -90,7 +90,7 @@ describe('getImage', () => {
       expect.objectContaining({ type: 'jpeg', quality: 85, maxHeight: 1200 }),
     )
     /* the thumb is persisted before the image is answered */
-    expect(mocks.putObject).toHaveBeenCalledWith(`thumb/v2-${f.id}.jpg`, expect.anything(), 'image/jpeg')
+    expect(mocks.putObject).toHaveBeenCalledWith(`thumb/${f.id}.jpg`, expect.anything(), 'image/jpeg')
   })
 
   it('caches per frame version — one render serves repeat requests, an update re-renders', async () => {
