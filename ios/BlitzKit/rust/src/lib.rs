@@ -18,7 +18,7 @@ use blitz_traits::NodeId;
 use blitz_html::HtmlDocument;
 use blitz_net::Provider;
 use blitz_paint::{paint_scene, paint_scene_region};
-use blitz_traits::net::{NetHandler, NetProvider, NetWaker, Request};
+use blitz_traits::net::{Bytes, NetHandler, NetProvider, NetWaker, Request};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use peniko::Fill;
 use peniko::kurbo::{Affine, Rect};
@@ -99,13 +99,43 @@ impl NetWaker for Waker {
 
 pub struct Doc {
     document: HtmlDocument,
-    net: Arc<Provider>,
+    net: Arc<AssetProvider>,
     /// The URL the frame is served from (the Doop server's origin). The document's own
     /// `<base href>` is resolved against it on every parse, so it is kept rather than the result.
     base_url: String,
     width: u32,
     height: u32,
     scale: f32,
+}
+
+/// Blitz keys pending images by the requested URL, but blitz-net returns the
+/// final URL after redirects. Keep the original key for Doop images served
+/// through signed storage redirects. Other resources (e.g. iframe documents)
+/// still need their final URL to resolve relative references.
+struct AssetProvider {
+    inner: Provider,
+}
+
+struct AssetHandler {
+    requested_url: String,
+    handler: Box<dyn NetHandler>,
+}
+
+impl NetHandler for AssetHandler {
+    fn bytes(self: Box<Self>, _resolved_url: String, bytes: Bytes) {
+        self.handler.bytes(self.requested_url, bytes);
+    }
+}
+
+impl NetProvider for AssetProvider {
+    fn fetch(&self, doc_id: usize, request: Request, mut handler: Box<dyn NetHandler>) {
+        let path = request.url.path();
+        let extension = path.rsplit_once('.').map(|(_, ext)| ext);
+        if path.starts_with("/a/") && matches!(extension, Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "svg")) {
+            handler = Box::new(AssetHandler { requested_url: request.url.to_string(), handler });
+        }
+        self.inner.fetch(doc_id, request, handler);
+    }
 }
 
 type Fetch = (usize, Request, Box<dyn NetHandler>);
@@ -115,7 +145,7 @@ type Fetch = (usize, Request, Box<dyn NetHandler>);
 /// parses, before a `<base>` can be read; once released it passes every fetch (fonts and
 /// images found later by stylesheets) straight to `net`.
 struct HeldFetches {
-    net: Arc<Provider>,
+    net: Arc<AssetProvider>,
     held: Mutex<Option<Vec<Fetch>>>,
 }
 
@@ -133,7 +163,7 @@ impl NetProvider for HeldFetches {
 }
 
 impl HeldFetches {
-    fn new(net: &Arc<Provider>) -> Self {
+    fn new(net: &Arc<AssetProvider>) -> Self {
         Self { net: Arc::clone(net), held: Mutex::new(Some(Vec::new())) }
     }
 
@@ -177,7 +207,7 @@ fn parse(html: &str, base_url: &str, net: Arc<dyn NetProvider>, width: u32, heig
 impl Doc {
     fn new(html: &str, base_url: &str, width: u32, height: u32, scale: f32) -> Self {
         let _guard = runtime().enter();
-        let net = Arc::new(Provider::new(Some(Arc::new(Waker) as Arc<dyn NetWaker>)));
+        let net = Arc::new(AssetProvider { inner: Provider::new(Some(Arc::new(Waker))) });
         // Parse against the server origin with the fetches held. An imported page carries
         // `<base href="https://site/">` for its `/img/x.png` paths; when its base differs, parse
         // again against it and drop the held fetches (they point at the Doop server), as a
@@ -325,7 +355,7 @@ pub extern "C" fn doopblitz_doc_is_animating(doc: *const Doc) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn doopblitz_doc_loading(doc: *const Doc) -> bool {
     let doc = unsafe { &*doc };
-    !doc.net.is_empty() || doc.base().has_pending_events()
+    !doc.net.inner.is_empty() || doc.base().has_pending_events()
 }
 
 // ---------------------------------------------------------------------------
