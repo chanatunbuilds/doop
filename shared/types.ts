@@ -557,7 +557,9 @@ export interface RepoCardPayload {
  *  the Claude Plan or a CLI agent on the person's desktop, or their own MCP agent (`client`
  *  is its OAuth application's name, for opening it with a prompt). */
 export type GithubImportRunner =
-  { kind: 'doop' } | { kind: 'plan'; online: boolean } | { kind: 'agent'; client?: string }
+  | { kind: 'doop' }
+  | { kind: 'plan'; online: boolean }
+  | { kind: 'agent'; client?: string }
 
 /** Human feedback left on an agent task: an open request on the canvas that ANY
  *  agent can pick up — delivered inside the next identified agent tool result. */

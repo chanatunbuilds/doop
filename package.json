@@ -16,7 +16,7 @@
     "build:cli": "node scripts/build-doop-cli.mjs",
     "pack:cli": "node scripts/pack-doop-cli.mjs",
     "start": "NODE_ENV=production node server/index.ts",
-    "typecheck": "tsc --noEmit && tsc -p vscode-extension/tsconfig.json",
+    "typecheck": "bun check && bun check -p vscode-extension",
     "test": "vitest run",
     "test:linux": "sh scripts/test-linux.sh",
     "test:clean": "node scripts/clean-test-leftovers.ts",
@@ -26,8 +26,8 @@
     "knip": "knip",
     "lint": "oxlint --type-aware --deny-warnings .",
     "lint:fix": "oxlint --type-aware --deny-warnings --fix .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "doc-lint": "node scripts/doc-lint.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
@@ -36,10 +36,10 @@
   "lint-staged": {
     "*.{ts,tsx,js}": [
       "oxlint --type-aware --deny-warnings",
-      "prettier --write"
+      "oxfmt --no-error-on-unmatched-pattern"
     ],
     "*.{json,css,md,html}": [
-      "prettier --write"
+      "oxfmt --no-error-on-unmatched-pattern"
     ]
   },
   "dependencies": {
@@ -129,7 +129,7 @@
     "oxlint": "^1.95.0",
     "oxlint-plugin-eslint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
-    "prettier": "^3.10.2",
+    "oxfmt": "0.82.0",
     "shadcn": "^4.24.1",
     "storybook": "11.0.2",
     "tailwindcss": "^4.3.5",
