@@ -61,7 +61,7 @@ export function relativeFrames(frames: ClipFrame[]): FrameClip {
   }
 }
 
-function readClip(): ClipFrame[] {
+export function readFrameClip(): ClipFrame[] {
   const raw = localStorage.getItem(CLIP_KEY)
   if (!raw) return []
   const parsed = JSON.parse(raw)
@@ -75,7 +75,7 @@ export function hasFrameClip(): boolean {
 }
 
 /** Overall size of the copied group, for centring it in the view. */
-function clipBounds(frames: ClipFrame[]) {
+export function clipBounds(frames: ClipFrame[]) {
   return {
     width: Math.max(...frames.map((f) => f.x + f.width)),
     height: Math.max(...frames.map((f) => f.y + f.height)),
@@ -128,7 +128,7 @@ function createFromClip(canvasId: string, frames: ClipFrame[], x: number, y: num
 }
 
 /** Paste with the group's top-left at a screen point (e.g. a right-click). */
-export function pasteFrameAtScreen(canvasId: string, clientX: number, clientY: number, frames = readClip()) {
+export function pasteFrameAtScreen(canvasId: string, clientX: number, clientY: number, frames = readFrameClip()) {
   const stage = document.querySelector('.stage')?.getBoundingClientRect()
   const vp = useCamera.getState().viewport
   createFromClip(
@@ -140,7 +140,7 @@ export function pasteFrameAtScreen(canvasId: string, clientX: number, clientY: n
 }
 
 /** Paste centered in the current view (keyboard ⌘V). */
-export function pasteFrameCentered(canvasId: string, frames = readClip()) {
+export function pasteFrameCentered(canvasId: string, frames = readFrameClip()) {
   if (!frames.length) return
   const { width, height } = clipBounds(frames)
   const vp = useCamera.getState().viewport
@@ -452,7 +452,7 @@ export function duplicateFrames(frames: Frame[]) {
 
 /** ⇧⌘V on frames: the copied frames centred over the selected ones. */
 export function pasteFramesOver(canvasId: string, over: Frame[]): boolean {
-  const frames = readClip()
+  const frames = readFrameClip()
   if (!frames.length || !over.length) return false
   const { width, height } = clipBounds(frames)
   const left = Math.min(...over.map((f) => f.x))
@@ -474,7 +474,7 @@ function liveFrame(id: string): Frame | undefined {
  *  are taken back; any that cannot be taken back stay in the undo step, so
  *  Undo still removes them. */
 export function replaceFramesWithClip(canvasId: string, targets: Frame[]): boolean {
-  const frames = readClip()
+  const frames = readFrameClip()
   const replaceable = targets.filter((f) => !f.locked)
   if (!frames.length || !replaceable.length) return false
   /* the canvas and history this replacement belongs to: left behind, it

@@ -3,9 +3,9 @@ import type { Frame } from '../../shared/types'
 import { copyElementLink } from '../lib/elementLink'
 import { copyElementPng, type ElementTarget } from '../lib/frameExport'
 import { useExportSettings } from '../lib/exportSettings'
-import { writePickedClipboard, hasElementClip, pasteLayer } from '../lib/elementClipboard'
+import { writePickedClipboard, hasElementClip, pasteFrameClip, pasteLayer } from '../lib/elementClipboard'
 import { writeCanvasClipboard } from '../lib/canvasClipboard'
-import { copyFrames, hasFrameClip, pasteFrameCentered } from '../lib/frameClipboard'
+import { copyFrames, hasFrameClip } from '../lib/frameClipboard'
 import {
   cutFrames,
   deleteLayers,
@@ -93,8 +93,6 @@ function ElementMenuItems({ frame: shown, selector, hit, onExport }: ElementItem
   const state = useStore.getState()
   const component = selector ? componentContextOf(frame.html, selector, state.canvas?.components ?? []) : null
   const { scale } = useExportSettings()
-  /* a copied standalone shape is a frame on the clipboard: its paste lands
-     a second element on the canvas, as ⌘V does, not a layer in this frame */
   const frameClip = hasFrameClip()
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
   /* the multi-pick the right-click landed in, else the clicked layer alone */
@@ -176,7 +174,7 @@ function ElementMenuItems({ frame: shown, selector, hit, onExport }: ElementItem
           <ContextMenuItem
             disabled={frameClip ? false : locked || !hasElementClip() || (!!selector && !exists)}
             onSelect={() => {
-              if (frameClip) pasteFrameCentered(frame.canvasId)
+              if (frameClip) pasteFrameClip(frame.canvasId, frame)
               else pasteLayer(frame, selector)
             }}
           >

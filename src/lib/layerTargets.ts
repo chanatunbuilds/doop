@@ -21,7 +21,7 @@ export function takesLayers(frame: Frame, hasLayers: boolean): boolean {
 /** A standalone element is a frame holding one top-level layer with the
  *  canvas-element marker: the Layers rail shows it as that layer, at the
  *  root. Its selector, when the frame is one. */
-export function standaloneSelector(frame: Frame): string | null {
+export function standaloneSelector(frame: Pick<Frame, 'html'>): string | null {
   if (!isCanvasElementHtml(frame.html)) return null
   const [only, ...more] = buildLayerTree(frame.html)
   return only && !more.length ? only.selector : null

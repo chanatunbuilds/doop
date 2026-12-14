@@ -3,10 +3,22 @@ import { prepareCaptureStyles } from './captureStyleAssets'
 import type { Frame } from '../../shared/types'
 import { buildLayerTree, elementsHtml, insertElements, isElementLocked, replaceElementsWith } from './layers'
 import { isStandalonePick, saveFrameHtml, standaloneDocument, standaloneSelector } from './layerEdits'
-import { copyFrames, pasteFrameAtScreen, pasteFrameCentered, relativeFrames } from './frameClipboard'
-import { requestFrame } from './frameBridge'
+import {
+  clipBounds,
+  copyFrames,
+  pasteFrameAtScreen,
+  pasteFrameCentered,
+  readFrameClip,
+  relativeFrames,
+} from './frameClipboard'
+import { placeDrawing } from './drawingMove'
+import { beginMutation } from './editorMutation'
+import { imageShellBox } from './imageCrop'
+import { frameHtmlReady } from './pages'
+import { isCanvasElementHtml } from '../../shared/canvasPreview'
+import { bodyPlacementOrigin, requestFrame, type PlacementOrigin } from './frameBridge'
 import type { Bounds } from './elementRotate'
-import { useStore } from './store'
+import { canEditOpenCanvas, useStore } from './store'
 import { ELEMENT_CLIP_KEY, ELEMENT_CLIP_STYLE_KEY, FRAME_CLIP_KEY } from './clipboardKeys'
 import { carriedCss, newScope, renameInCss, withCarriedCss } from './styleCarry'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
@@ -50,10 +62,8 @@ export function copyLayer(frame: Frame, selector: string): boolean {
   return copyLayers(frame, [selector])
 }
 
-/** Copy what is picked in `frame`. A standalone element's shape is the
- *  element itself, so picking it and copying copies the frame it is: the
- *  paste then lands a second element on the canvas, at the root, rather than
- *  a second shape inside the original's shell. */
+/** Keep a standalone shape's whole frame on the clipboard. The paste
+ *  destination decides whether the copy needs that frame. */
 export function copyPicked(frame: Frame, selectors: string[], boxes?: Map<string, LayerBox>): boolean {
   if (isStandalonePick(frame, selectors)) {
     return copyFrames([frame])
@@ -162,6 +172,67 @@ export function pasteLayersOnCanvas(canvasId: string, at?: { x: number; y: numbe
   return true
 }
 
+/** Only a selection made entirely of standalone shapes can go inside a
+ *  frame. Keep a mixed selection together on the canvas. */
+export function pasteFrameClip(canvasId: string, target?: Frame, at?: { x: number; y: number }) {
+  const frames = readFrameClip()
+  const onCanvas = () => {
+    if (at) pasteFrameAtScreen(canvasId, at.x, at.y, frames)
+    else pasteFrameCentered(canvasId, frames)
+  }
+  if (!target || !frames.length || isCanvasElementHtml(target.html)) return onCanvas()
+  if (target.locked || target.hidden || !frameHtmlReady(useStore.getState(), target.id)) return onCanvas()
+  const selectors = frames.map(standaloneSelector)
+  if (selectors.includes(null)) return onCanvas()
+
+  const mutation = beginMutation(canvasId)
+  const page = useStore.getState().activePageId
+  const place = (origin: PlacementOrigin) => {
+    const state = useStore.getState()
+    if (!mutation.current() || state.activePageId !== page || !canEditOpenCanvas(state)) return
+    const live = state.canvas?.frames.find((f) => f.id === target.id)
+    if (!live || live.pageId !== target.pageId) return
+    if (live.locked || live.hidden || !frameHtmlReady(state, live.id) || isCanvasElementHtml(live.html))
+      return onCanvas()
+    // Centre the set once, then convert each offset to the body's coordinates.
+    const bounds = clipBounds(frames)
+    const left = (live.width - bounds.width) / 2 - origin.x
+    const top = (live.height - bounds.height) / 2 - origin.y
+    const sources = []
+    for (const [i, shape] of frames.entries()) {
+      const selector = selectors[i]!
+      const el = new DOMParser().parseFromString(shape.html, 'text/html').querySelector(selector)
+      if (!(el instanceof HTMLElement || el instanceof SVGSVGElement)) return onCanvas()
+      const scope = newScope()
+      el.setAttribute(DOOP_ATTR.carriedScope, scope)
+      const layer = el instanceof HTMLImageElement ? clippedPicture(el, shape) : el
+      const x = live.x + (left + shape.x) / origin.scale.x
+      const y = live.y + (top + shape.y) / origin.scale.y
+      const width = shape.width / origin.scale.x
+      const height = shape.height / origin.scale.y
+      placeDrawing(layer, { x, y, width, height }, live)
+      if (shape.rotation) layer.style.setProperty('rotate', `${shape.rotation}deg`, 'important')
+      sources.push({ html: layer.outerHTML, css: carriedCss(shape.html, selector, scope), scopes: [scope] })
+    }
+    if (!insertPastedLayers(live, null, sources)) onCanvas()
+  }
+  const origin = bodyPlacementOrigin(target.id)
+  if (origin instanceof Promise) void mutation.track(origin.then(place))
+  else place(origin)
+}
+
+/** A cropped picture extends past its standalone frame. Keep the same
+ *  clipping box around it, leaving the image's own percentages intact. */
+function clippedPicture(img: HTMLImageElement, shape: Pick<Frame, 'html' | 'width' | 'height' | 'name'>) {
+  const box = imageShellBox(shape.html, shape)
+  if (!box || (box.left === 0 && box.top === 0 && box.width === 1 && box.height === 1)) return img
+  const clip = img.ownerDocument.createElement('div')
+  clip.style.overflow = 'hidden'
+  clip.setAttribute('data-name', shape.name)
+  clip.append(img)
+  return clip
+}
+
 /** Paste after the picked layer, or at the end of a frame's empty surface;
  *  every pasted layer ends up picked. */
 export function pasteLayer(frame: Frame, selector: string | null): boolean {
@@ -175,16 +246,28 @@ export function pasteLayer(frame: Frame, selector: string | null): boolean {
   const styles = clipStyles()
   const fresh = new Map((styles?.scopes ?? []).map((old) => [old, newScope()]))
   const rescope = (text: string) => [...fresh].reduce((t, [old, next]) => t.split(old).join(next), text)
-  const inserted = insertElements(live.html, selector, rescope(html))
-  if (!inserted) return false
-  /* one sheet for every pasted root */
-  const pasted = styles
-    ? withCarriedCss(inserted.html, renameInCss(rescope(styles.css), inserted.renamed), [...fresh.values()])
-    : inserted.html
-  saveFrameHtml(live, pasted)
-  const store = useStore.getState()
-  store.pickElement(null)
-  for (const pasted of inserted.selectors) store.toggleElement({ frameId: frame.id, selector: pasted })
+  return insertPastedLayers(live, selector, [
+    { html: rescope(html), css: styles && rescope(styles.css), scopes: [...fresh.values()] },
+  ])
+}
+
+/** Separate documents may reuse the same ids. Rename each source with its
+ *  own CSS and SVG references, then commit the whole paste in one undo step. */
+function insertPastedLayers(
+  frame: Frame,
+  selector: string | null,
+  sources: { html: string; css: string | null; scopes: string[] }[],
+) {
+  let pasted = frame.html
+  const selectors: string[] = []
+  for (const { html, css, scopes } of sources) {
+    const inserted = insertElements(pasted, selector, html)
+    if (!inserted) return false
+    pasted = css ? withCarriedCss(inserted.html, renameInCss(css, inserted.renamed), scopes) : inserted.html
+    selectors.push(...inserted.selectors)
+  }
+  saveFrameHtml(frame, pasted)
+  useStore.getState().pickElements(frame.id, selectors)
   return true
 }
 

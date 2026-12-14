@@ -6,13 +6,18 @@ import {
   copyFrames,
   hasFrameClip,
   hasIncoming,
-  pasteFrameCentered,
   pasteFilesCentered,
   splitIncoming,
   svgMarkupOf,
 } from '../lib/frameClipboard'
 import { deleteSelection } from '../lib/layerEdits'
-import { writePickedClipboard, hasElementClip, pasteLayer, pasteLayersOnCanvas } from '../lib/elementClipboard'
+import {
+  writePickedClipboard,
+  hasElementClip,
+  pasteFrameClip,
+  pasteLayer,
+  pasteLayersOnCanvas,
+} from '../lib/elementClipboard'
 import { isCanvasClipboard, pendingCanvasCopy, writeCanvasClipboard } from '../lib/canvasClipboard'
 import { t as translate } from '../lib/i18n'
 
@@ -116,7 +121,7 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
               cutEdit.after === dest.html
             )
               pasteLayer(dest, null)
-          } else if (hasFrameClip()) pasteFrameCentered(canvasId)
+          } else if (hasFrameClip()) pasteFrameClip(canvasId, state.selectedIds.length === 1 ? frame : undefined)
         }
         if (pending)
           void pending.then((ok) => {

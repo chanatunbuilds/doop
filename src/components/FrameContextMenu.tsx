@@ -1,7 +1,8 @@
 import { useState, type MutableRefObject } from 'react'
 import type { Frame } from '../../shared/types'
 import { api, errorMessage } from '../lib/api'
-import { copyFrames, duplicateFrames, hasFrameClip, pasteFrameAtScreen } from '../lib/frameClipboard'
+import { copyFrames, duplicateFrames, hasFrameClip } from '../lib/frameClipboard'
+import { pasteFrameClip } from '../lib/elementClipboard'
 import { writeCanvasClipboard } from '../lib/canvasClipboard'
 import { copyFramePng } from '../lib/frameExport'
 import { getExportSettings } from '../lib/exportSettings'
@@ -193,7 +194,7 @@ function FrameMenuItems({
         <>
           <ContextMenuItem
             disabled={!hasFrameClip()}
-            onSelect={() => pasteFrameAtScreen(frame.canvasId, at.current.x, at.current.y)}
+            onSelect={() => pasteFrameClip(frame.canvasId, groupSize === 1 ? frame : undefined, at.current)}
           >
             {t('stage.paste')}
             <MenuHint>{MOD_KEY}V</MenuHint>
