@@ -24,8 +24,11 @@ per package, driven by conventional commits (`release-please-config.json`,
   cut the release; a merged PR left `pending` makes every later run abort with "untagged, merged
   release PRs outstanding". Pushing a `desktop-v*` tag by hand still builds a release, for one
   release-please did not prepare.
+- `ios/` updates `ios/version.txt`, the app and activity target versions, and `ios/CHANGELOG.md`.
+  Merging its release PR requests App Review and automatic public release after approval.
+  See [Shipping an update](../ios/README.md#shipping-an-update) for TestFlight and retries.
 
-Both packages are 0.x, so breaking changes bump the minor, not the major. With the default
+All three packages are 0.x, so breaking changes bump the minor, not the major. With the default
 `GITHUB_TOKEN` the release PR gets no CI run; a `RELEASE_PLEASE_TOKEN` PAT secret fixes that.
 
 ### Discord announcements
