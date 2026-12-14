@@ -78,6 +78,63 @@ describe.skipIf(!findBrowserPath())('frame runtime: styles a design script made'
     expect(await boxWidth()).toBe('40px')
   })
 
+  it('never paints the full-width icon while a blocking head script is loading', async () => {
+    const url = 'https://styles.invalid/generate.js'
+    await page.setRequestInterception(true)
+    page.on('request', (r) => {
+      if (r.url() !== url) void r.continue()
+    })
+    const pending = page.waitForRequest(url)
+    const frame = page.frames().find((f) => f !== page.mainFrame())!
+    const html = `<head><script src="${url}"></script></head><body><svg class="box" viewBox="0 0 24 24"></svg></body>`
+    await render(html)
+    const request = await pending
+    const loading = await frame.evaluate(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return getComputedStyle(document.documentElement).opacity
+    })
+    const firstVisible = frame.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          function sample() {
+            if (getComputedStyle(document.documentElement).opacity !== '0')
+              resolve(document.querySelector('.box')!.getBoundingClientRect().width)
+            else requestAnimationFrame(sample)
+          }
+          requestAnimationFrame(sample)
+        }),
+    )
+    await render(html)
+    await request.respond({
+      contentType: 'application/javascript',
+      body: `const observer = new MutationObserver(() => {
+        observer.disconnect()
+        document.head.appendChild(document.createElement('style')).textContent = '.box{width:18px}'
+      })
+      observer.observe(document.documentElement, { childList: true, subtree: true })`,
+    })
+    expect(await firstVisible).toBe(18)
+    expect(loading).toBe('0')
+  })
+
+  it('reveals the frame after a script error without waiting for async scripts or hiding later edits', async () => {
+    const url = 'https://styles.invalid/blocked.js'
+    await page.setRequestInterception(true)
+    page.on('request', (r) => {
+      if (!r.url().startsWith(url)) void r.continue()
+    })
+    const pending = page.waitForRequest(url)
+    const frame = page.frames().find((f) => f !== page.mainFrame())!
+    const opacity = () => frame.evaluate(() => getComputedStyle(document.documentElement).opacity)
+    const html = `<script async src="${url}?async"></script><script src="${url}"></script><div>design</div>`
+    await render(html)
+    expect(await opacity()).toBe('0')
+    await (await pending).abort()
+    await frame.waitForFunction(() => getComputedStyle(document.documentElement).opacity === '1', { timeout: 2000 })
+    await render(`<script src="${url}?later"></script>${html}`)
+    expect(await opacity()).toBe('1')
+  })
+
   it('keeps them when the design is rendered again', async () => {
     await render(DESIGN)
     expect(await boxWidth()).toBe('40px')
