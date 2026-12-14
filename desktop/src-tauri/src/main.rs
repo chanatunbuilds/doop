@@ -43,7 +43,7 @@
 // has no download bar of its own.
 //
 // The same sources also build the Chromium shell (../src-tauri-chromium, Tauri
-// 3's CEF runtime), which is the macOS app: WebKit runs every sandboxed frame
+// 3's CEF runtime), used on macOS and Linux: WebKit runs every sandboxed frame
 // iframe in the editor's own process, Chromium runs them out of process. Its
 // differences are the `cfg(chromium)` blocks, set by build.rs when the CEF
 // runtime is linked.
@@ -309,24 +309,18 @@ fn chromium_runtime() -> tauri_runtime_cef::Cef {
     }
 }
 
-/// Application Support/<identifier>/cef, worked out by hand: the runtime is
+/// Resolve the profile under the platform data directory. The runtime is
 /// configured before the app (and its path resolver) exists. Keep the
 /// identifier in step with both tauri.conf.json files.
 #[cfg(chromium)]
 fn chromium_profile_dir() -> Option<PathBuf> {
     const IDENTIFIER: &str = "design.doop.desktop";
-    let home = std::env::var_os("HOME")?;
     let profile = if cfg!(debug_assertions) {
         "cef-dev"
     } else {
         "cef"
     };
-    Some(
-        PathBuf::from(home)
-            .join("Library/Application Support")
-            .join(IDENTIFIER)
-            .join(profile),
-    )
+    Some(dirs::data_dir()?.join(IDENTIFIER).join(profile))
 }
 
 // CEF starts its renderer, GPU and utility processes from this same binary;
@@ -597,6 +591,11 @@ fn main() {
             let builder = builder
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true);
+            // wry ties WebView2 pinch handling to its zoom hotkeys. Enable
+            // both so the canvas can handle Ctrl+wheel. Other pages retain
+            // WebView2's default zoom behavior.
+            #[cfg(windows)]
+            let builder = builder.zoom_hotkeys_enabled(true);
             let _webview_window = builder.build()?;
             server::check_on_launch(app.handle(), entry.parse()?);
             #[cfg(target_os = "macos")]
