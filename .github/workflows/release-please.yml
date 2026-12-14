@@ -122,7 +122,7 @@ jobs:
             fi
             test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
             runs=$(gh run list --repo "$repo" --workflow ios-release.yml --branch "$tag" \
-              --event workflow_dispatch --json databaseId --jq 'length')
+              --event workflow_dispatch --json displayTitle --jq 'map(select(.displayTitle | startswith("App Review - "))) | length')
             if [ "$runs" -eq 0 ]; then
               gh workflow run ios-release.yml --repo "$repo" --ref "$tag" -f submit=true
             fi

@@ -21,6 +21,7 @@
 # Manager key may not use.
 # The build number is the workflow run number, so every upload is unique.
 name: iOS Release
+run-name: ${{ inputs.submit && 'App Review' || 'iOS build' }} - ${{ github.ref_name }}
 
 on:
   push:

@@ -24,6 +24,7 @@ function apple(
     wrongBuild?: boolean
     processing?: string
     locale?: string
+    notes?: string
   } = {},
 ) {
   const writes: object[] = []
@@ -56,7 +57,11 @@ function apple(
     if (path === 'appStoreVersions' || path === 'appStoreVersions/version') return [version]
     if (path === 'appStoreVersions/version/appStoreVersionLocalizations')
       return [
-        { type: 'appStoreVersionLocalizations', id: 'english', attributes: { locale: options.locale ?? 'en-US' } },
+        {
+          type: 'appStoreVersionLocalizations',
+          id: 'english',
+          attributes: { locale: options.locale ?? 'en-US', whatsNew: options.notes ?? release.notes },
+        },
       ]
     if (path === 'appStoreVersionLocalizations/english') return []
     if (path === 'reviewSubmissions') return [draft]
@@ -120,6 +125,8 @@ describe('iOS public release', () => {
   })
   it.each([
     { state: 'REJECTED' },
+    { state: 'READY_FOR_REVIEW', notes: 'Other draft notes' },
+    { state: 'READY_FOR_REVIEW', locale: 'fr-FR' },
     { state: 'PREPARE_FOR_SUBMISSION', wrongBuild: true },
     { otherDraft: true },
     { processing: 'FAILED' },

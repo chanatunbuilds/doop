@@ -160,10 +160,12 @@ export async function submit(
     })
   }
   const path = 'appStoreVersions/' + target.id
-  if (state !== 'READY_FOR_REVIEW') {
-    const locales = await api(path + '/appStoreVersionLocalizations')
-    if (locales.length !== 1 || locales[0]?.attributes?.locale !== 'en-US')
-      throw new Error('Review localized release notes in App Store Connect')
+  const locales = await api(path + '/appStoreVersionLocalizations')
+  if (locales.length !== 1 || locales[0]?.attributes?.locale !== 'en-US')
+    throw new Error('Review localized release notes in App Store Connect')
+  if (state === 'READY_FOR_REVIEW') {
+    if (locales[0].attributes.whatsNew !== notes) throw new Error('Draft release notes differ from the iOS changelog')
+  } else {
     const id = locales[0].id
     await api('appStoreVersionLocalizations/' + id, 'PATCH', {
       type: 'appStoreVersionLocalizations',
