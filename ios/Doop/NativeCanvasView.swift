@@ -1341,6 +1341,7 @@ private struct FrameHTMLView: UIViewRepresentable {
         view.isEditable = false
         view.isSelectable = true
         view.backgroundColor = .clear
+        view.textColor = .label
         view.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
         view.adjustsFontForContentSizeCategory = true
         view.accessibilityLabel = "Frame HTML"
