@@ -36,7 +36,7 @@ export function isStandalonePick(frame: Frame, selectors: string[]): boolean {
 /** A transparent document the size of its one element: the markup fills the
  *  frame, so resizing the frame resizes the element as it does a drawing.
  *  `measured`: the frame is the element's rendered box, transforms included,
- *  so its own transform is switched off; otherwise the frame is its layout
+ *  so only its flip stays. Otherwise the frame is its layout
  *  box and the transform stays. */
 export function standaloneDocument(markup: string, { measured = true }: { measured?: boolean } = {}): string {
   const doc = new DOMParser().parseFromString('<!doctype html><html><head></head><body></body></html>', 'text/html')
@@ -46,11 +46,14 @@ export function standaloneDocument(markup: string, { measured = true }: { measur
   doc.body.innerHTML = markup
   const el = doc.body.firstElementChild as HTMLElement | SVGElement | null
   if (!el || doc.body.children.length !== 1) return ''
-  /* the element is measured as rendered, transforms included, and that box
-     becomes the frame: a transform, inline or from a carried rule, would
-     apply a second time on top */
-  if (measured)
-    for (const name of ['transform', 'translate', 'scale', 'rotate']) el.style.setProperty(name, 'none', 'important')
+  if (measured) {
+    /* The rendered box already includes the scale's magnitude. Keep only
+       the signs written by Flip, so a mirrored layer still faces the same way. */
+    const [x = 1, y = x] = el.style.getPropertyValue('scale').split(/\s+/).map(parseFloat)
+    const flip = x < 0 || y < 0 ? `${x < 0 ? -1 : 1} ${y < 0 ? -1 : 1}` : 'none'
+    el.style.setProperty('scale', flip, 'important')
+    for (const name of ['transform', 'translate', 'rotate']) el.style.setProperty(name, 'none', 'important')
+  }
   for (const [name, value] of [
     ['position', 'absolute'],
     ['left', '0'],

@@ -40,6 +40,7 @@ import { isMenuTarget, isTypingTarget, MOD_KEY, pressedKey } from '../lib/keys'
 import { cn } from '../lib/utils'
 import { commentCursorStyle } from '../lib/commentCursor'
 import { hasFrameClip, pasteFrameAtScreen } from '../lib/frameClipboard'
+import { hasElementClip, pasteLayersOnCanvas } from '../lib/elementClipboard'
 import { MenuHint } from './ui/menu'
 import { ContextMenuArea, ContextMenuContent, ContextMenuItem, useContextMenu } from './ui/context-menu'
 import { Toolbar, ToolbarButton, ToolbarDivider, ToolbarHighlight } from './ui/toolbar'
@@ -951,7 +952,13 @@ export function Stage({
     () =>
       canvasId && (
         <ContextMenuContent>
-          <PasteItem onSelect={() => pasteFrameAtScreen(canvasId, bgAt.current.x, bgAt.current.y)} />
+          <PasteItem
+            onSelect={() =>
+              hasElementClip()
+                ? pasteLayersOnCanvas(canvasId, bgAt.current)
+                : pasteFrameAtScreen(canvasId, bgAt.current.x, bgAt.current.y)
+            }
+          />
           <ContextMenuItem onSelect={onAddFrame}>{t('stage.newFrame')}</ContextMenuItem>
         </ContextMenuContent>
       ),
@@ -1166,11 +1173,11 @@ export function Stage({
 }
 
 /** The empty canvas's Paste, drawn when its menu opens: whether there is a
- *  frame to paste is read then, as the Stage is not drawn again on a copy. */
+ *  frame or layer to paste is read then, as the Stage is not drawn again on a copy. */
 function PasteItem({ onSelect }: { onSelect: () => void }) {
   const t = useT()
   return (
-    <ContextMenuItem disabled={!hasFrameClip()} onSelect={onSelect}>
+    <ContextMenuItem disabled={!hasFrameClip() && !hasElementClip()} onSelect={onSelect}>
       {t('stage.paste')}
       <MenuHint>{MOD_KEY}V</MenuHint>
     </ContextMenuItem>

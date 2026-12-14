@@ -75,6 +75,18 @@ describe('standalone element copy', () => {
     expect(hasFrameClip()).toBe(false)
   })
 
+  it('pastes an unmeasured layer beside a standalone shape without copying comment anchors', async () => {
+    const html = '<style>.tag{color:red}</style><p class="tag" data-doop-id="a"><b data-doop-id="b">Hi</b></p>'
+    copyLayer({ ...frame, html }, '.tag')
+    expect(pasteLayer(shape, standaloneSelector(shape))).toBe(true)
+    await vi.waitFor(() => expect(useStore.getState().selectedIds).toEqual(['new']))
+    const copy = createFrame.mock.calls[0]![1]
+    expect(copy).toMatchObject({ width: 120, height: 120 })
+    expect(copy.html).toContain('color: red')
+    expect(copy.html).not.toContain('data-doop-id')
+    expect(useStore.getState().canvas!.frames[1]!.html).toBe(shape.html)
+  })
+
   it('duplicates a picked standalone shape as a second element on the canvas', async () => {
     const selector = standaloneSelector(shape)!
     useStore.getState().pickElement({ frameId: shape.id, selector })

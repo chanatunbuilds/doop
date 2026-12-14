@@ -22,6 +22,9 @@ declare global {
 const HTML = `<!doctype html><html><body style="margin:0;padding:20px">
   <section id="card" style="width:200px;height:100px"><h1>Card</h1><button>Action</button></section>
   <p id="other">Other element</p>
+  <div id="empty" style="width:0;height:0"></div>
+  <div id="arrow" style="scale:-1 1;width:40px;height:20px">→</div>
+  <table><tbody><tr id="row"><td id="cell">Price</td></tr></tbody></table>
 </body></html>`
 const FRAME: Frame = {
   id: 'f',
@@ -190,6 +193,63 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
     expect(await count('section')).toBe(1)
   })
 
+  it('pastes a copied card on empty canvas, then pastes the same copy back into its frame', async () => {
+    await page.evaluate(() => window.canvasClipboardHarness.pick('#card'))
+    await chord('c')
+    await page.mouse.click(75, 825)
+    await chord('v')
+    await expect.poll(() => created.length).toBe(1)
+    expect(created[0]).toMatchObject({ width: 200, height: 100 })
+    expect(created[0]!.html).toContain('data-doop-canvas-element="true"')
+    expect(created[0]!.html).toContain('<button>Action</button>')
+    expect(await count('section')).toBe(1)
+    await page.evaluate(() => window.canvasClipboardHarness.pick('#other'))
+    await chord('v')
+    await expect.poll(() => count('section')).toBe(2)
+    expect(created).toHaveLength(1)
+  })
+
+  it('pastes cut layers at the right-click, keeping their spacing and undoing them together', async () => {
+    await page.evaluate(() => window.canvasClipboardHarness.pick('#other', '#empty', '#card'))
+    await chord('x')
+    await expect.poll(() => count('section, p')).toBe(0)
+    const origin = await page.$eval('iframe[data-doop-frame]', (el) => el.getBoundingClientRect().toJSON())
+    const zoom = origin.width / FRAME.width
+    await page.mouse.click(75, 825, { button: 'right' })
+    await choose('Paste')
+    await expect.poll(() => created.length).toBe(3)
+    expect(created[0]).toMatchObject({
+      x: Math.round((75 - origin.x) / zoom),
+      y: Math.round((825 - origin.y) / zoom),
+      width: 200,
+      height: 100,
+    })
+    expect(created[1]).toMatchObject({ x: created[0]!.x, y: created[0]!.y! + 116 })
+    expect(created[2]).toMatchObject({ y: created[0]!.y, width: 120, height: 120 })
+    expect(created[2]!.x).toBeGreaterThan(created[1]!.x! + created[1]!.width!)
+    await page.evaluate(() => window.canvasClipboardHarness.undo())
+    await expect.poll(() => deleted.sort()).toEqual(['new1', 'new2', 'new3'])
+    expect(await count('section, p')).toBe(0)
+  })
+
+  it.each(['#arrow', '#row', '#cell'])('keeps %s intact when pasted on the canvas', async (selector) => {
+    await page.evaluate((s) => window.canvasClipboardHarness.pick(s), selector)
+    await chord('c')
+    await page.mouse.click(75, 825)
+    await chord('v')
+    await expect.poll(() => created.length).toBe(1)
+    const result = await page.evaluate(
+      ({ html, selector }) => {
+        const doc = new DOMParser().parseFromString(html, 'text/html')
+        const el = doc.querySelector<HTMLElement>(selector)!
+        return { scale: el.style.scale, cell: doc.querySelector('table td')?.textContent }
+      },
+      { html: created[0]!.html!, selector },
+    )
+    if (selector === '#arrow') expect(result.scale).toBe('-1 1')
+    else expect(result.cell).toBe('Price')
+  })
+
   it('pastes a newer external image instead of stale copied elements', async () => {
     await page.evaluate(() => window.canvasClipboardHarness.pick('#card'))
     await chord('c')
@@ -259,6 +319,8 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
     const doc = (await (await page.$('iframe[data-doop-frame]'))!.contentFrame())!
     await doc.click('h1', { button: 'right' })
     await choose('Copy')
+    // The menu writes asynchronously. Wait for the system clipboard to replace the screenshot.
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('doop:clipboard:')
     await chord('v')
     await expect.poll(() => count('h1')).toBe(2)
     expect(uploads).toBe(0)

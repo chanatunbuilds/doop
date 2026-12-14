@@ -12,7 +12,7 @@ import {
   svgMarkupOf,
 } from '../lib/frameClipboard'
 import { deleteSelection } from '../lib/layerEdits'
-import { writePickedClipboard, hasElementClip, pasteLayer } from '../lib/elementClipboard'
+import { writePickedClipboard, hasElementClip, pasteLayer, pasteLayersOnCanvas } from '../lib/elementClipboard'
 import { isCanvasClipboard, pendingCanvasCopy, writeCanvasClipboard } from '../lib/canvasClipboard'
 import { t as translate } from '../lib/i18n'
 
@@ -100,7 +100,12 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
         const paste = () => {
           const live = useStore.getState()
           if (!active || live.canvas?.id !== canvasId || !canEditOpenCanvas(live)) return
-          if (hasElementClip() && frame) {
+          if (live.activePageId !== state.activePageId) return
+          if (hasElementClip()) {
+            if (!frame) {
+              pasteLayersOnCanvas(canvasId)
+              return
+            }
             const dest = live.canvas.frames.find((f) => f.id === frame.id)
             const cutEdit = pending && cutEdits.get(pending)
             if (dest?.html === frame.html) pasteLayer(dest, picked?.selector ?? null)
@@ -111,7 +116,7 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
               cutEdit.after === dest.html
             )
               pasteLayer(dest, null)
-          } else if (hasFrameClip() && live.activePageId === state.activePageId) pasteFrameCentered(canvasId)
+          } else if (hasFrameClip()) pasteFrameCentered(canvasId)
         }
         if (pending)
           void pending.then((ok) => {
