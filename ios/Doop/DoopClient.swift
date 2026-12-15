@@ -160,7 +160,7 @@ final class AppModel: ObservableObject {
         if user == nil { throw APIError(status: 0, message: "Check your email to verify your account, then sign in.") }
     }
 
-    /// Google / Microsoft / SSO: the provider round trip runs in a browser sheet
+    /// The provider round trip runs in a browser sheet
     /// (`WebSignIn`), which hands back a one-time token the app redeems for the
     /// session cookie. See `ProviderSignIn` for the flow and its challenge check.
     func signIn(with provider: SignInProvider) async throws {
@@ -232,9 +232,8 @@ final class AppModel: ObservableObject {
         if user == nil { throw APIError(status: 0, message: "Signed in, but no session came back. Try again.") }
     }
 
-    /// Whether this account can prove itself with a password: an account that
-    /// only ever signed in through Google / Microsoft / SSO has none. Throws
-    /// rather than guessing: a lookup that failed must not drop the password.
+    /// Only accounts with a password can use it to confirm deletion.
+    /// A failed lookup must never skip the password prompt.
     func hasPassword() async throws -> Bool {
         struct Account: Decodable { var providerId: String }
         let accounts: [Account] = try await client.get("/api/auth/list-accounts")
