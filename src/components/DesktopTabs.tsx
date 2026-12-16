@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { navigate } from '../lib/navigate'
+import { useStore } from '../lib/store'
 import { useWorkingTabs } from '../hooks/use-working-tabs'
 import { DotMatrix } from './ui/dot-matrix'
 import { Logo } from './Logo'
@@ -23,6 +24,7 @@ import {
   moveTab,
   openExternal,
   openNewCanvas,
+  tabPath,
   useTabs,
 } from '../lib/desktop'
 import { chordHint } from '../lib/actions/chords'
@@ -46,14 +48,19 @@ export function DesktopTabs({ path }: { path: string }) {
   const t = useT()
   const tabs = useTabs((s) => s.tabs)
   const activeId = path.match(/^\/c\/([^/]+)/)?.[1] ?? null
-  const isWorking = useWorkingTabs(tabs, activeId)
+  /* The prototype player shares the tab, but has its own page. */
+  const editorId = path.replace(/\/$/, '') === `/c/${activeId}` ? activeId : null
+  const isWorking = useWorkingTabs(activeId)
   const listRef = useRef<HTMLDivElement>(null)
   const cancelDrag = useRef<(() => void) | null>(null)
 
-  /* deep links and back/forward can land on a canvas the strip never opened */
+  /* Deep links and back/forward can open a new tab. Until its room joins,
+     the store can still hold the previous tab's canvas and page. */
+  const name = useStore((s) => (s.canvas?.id === activeId ? s.canvas.name : undefined))
+  const pageId = useStore((s) => (s.canvas?.id === editorId ? s.activePageId : null))
   useEffect(() => {
-    if (activeId) ensureTab(activeId)
-  }, [activeId])
+    if (activeId) ensureTab(activeId, name, pageId ?? undefined)
+  }, [activeId, name, pageId])
 
   /* an unmount mid-drag drops the document listeners the gesture added */
   useEffect(() => () => cancelDrag.current?.(), [])
@@ -230,6 +237,9 @@ export function DesktopTabs({ path }: { path: string }) {
       >
         {tabs.map((tab, index) => {
           const on = tab.id === activeId
+          const activate = () => {
+            if (tab.id !== editorId) navigate(tabPath(tab))
+          }
           const working = isWorking(tab.id)
           const label = working ? `${tab.name} · ${t('models.working')}` : tab.name
           return (
@@ -246,8 +256,8 @@ export function DesktopTabs({ path }: { path: string }) {
                     on ? 'border-line bg-surface text-ink' : 'transition-colors hover:bg-ink/[0.04]',
                   )}
                   onPointerDown={(e) => onTabPointerDown(e, tab, index)}
-                  onClick={() => navigate(`/c/${tab.id}`)}
-                  onKeyDown={(e) => e.key === 'Enter' && navigate(`/c/${tab.id}`)}
+                  onClick={activate}
+                  onKeyDown={(e) => e.key === 'Enter' && activate()}
                   onAuxClick={(e) => e.button === 1 && closeTab(tab.id, path)}
                 >
                   {working && <DotMatrix className="mr-1 [&>i]:bg-brand" />}
@@ -307,7 +317,7 @@ function TabContextMenu({ tab, path }: { tab: CanvasTab; path: string }) {
       {/* a full load of that canvas: the tab's own page when it's current,
           otherwise a hard navigation there (tabs are in-page routes, so
           there is nothing else to refresh) */}
-      <ContextMenuItem onSelect={() => (on ? location.reload() : location.assign(url))}>
+      <ContextMenuItem onSelect={() => (on ? location.reload() : location.assign(tabPath(tab)))}>
         {t('canvas.reload')}
       </ContextMenuItem>
       {/* the shell's opener IPC hands the URL to the system browser; without

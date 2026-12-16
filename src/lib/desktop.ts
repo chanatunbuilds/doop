@@ -33,7 +33,7 @@ import { NEW_CANVAS_SHORTCUT } from './actions/registry'
 import { api } from './api'
 import { posthog } from './posthog'
 
-export type CanvasTab = { id: string; name: string }
+export type CanvasTab = { id: string; name: string; pageId?: string }
 
 type ShellWindow = Window & {
   /** the shell's own `open_external` command is there (desktop/src-tauri/src/external.rs) */
@@ -98,23 +98,31 @@ export function setTabsUser(id: string | null) {
   setTabs([...restored, ...current.filter((t) => !restored.some((r) => r.id === t.id))])
 }
 
-/** Make sure a tab exists for the canvas and its label is current. Called on
- *  every canvas visit, so deep links and back/forward grow tabs too and
- *  renames flow into the strip. */
-export function ensureTab(id: string, name?: string) {
+/** A visit can precede the room's first snapshot. Keep the tab's name and
+ *  page until the canvas supplies them. A rename alone keeps the page too. */
+export function ensureTab(id: string, name?: string, pageId?: string) {
   if (!isDesktopShell()) return
   const { tabs } = useTabs.getState()
   const tab = tabs.find((t) => t.id === id)
-  if (!tab) setTabs([...tabs, { id, name: name || 'Untitled canvas' }])
-  else if (name && tab.name !== name) setTabs(tabs.map((t) => (t.id === id ? { ...t, name } : t)))
+  const next = { id, name: name || tab?.name || 'Untitled canvas', pageId: pageId ?? tab?.pageId }
+  if (tab && tab.name === next.name && tab.pageId === next.pageId) return tab
+  setTabs(tab ? tabs.map((t) => (t.id === id ? next : t)) : [...tabs, next])
+  return next
+}
+
+/** Ask for the saved page in the URL so the room sends it on join. A page
+ *  deleted while the tab was away falls back like any other page link. */
+export function tabPath(tab: CanvasTab): string {
+  const path = `/c/${tab.id}`
+  return tab.pageId ? `${path}?page=${encodeURIComponent(tab.pageId)}` : path
 }
 
 /** Open (or switch to) the tab for a canvas. False in plain browsers so
  *  callers fall back to a bare navigation. */
 export function openCanvasTab(id: string, name?: string): boolean {
-  if (!isDesktopShell()) return false
-  ensureTab(id, name)
-  navigate(`/c/${id}`)
+  const tab = ensureTab(id, name)
+  if (!tab) return false
+  navigate(tabPath(tab))
   return true
 }
 
@@ -141,7 +149,7 @@ export function closeTab(id: string, currentPath: string) {
   /* closing the tab you're on lands you on its right neighbour, like Chrome */
   if (currentPath === `/c/${id}`) {
     const neighbour = next[Math.min(at, next.length - 1)]
-    navigate(neighbour ? `/c/${neighbour.id}` : '/')
+    navigate(neighbour ? tabPath(neighbour) : '/')
   }
 }
 
@@ -152,7 +160,7 @@ export function closeOtherTabs(id: string, currentPath: string) {
   const keep = useTabs.getState().tabs.find((t) => t.id === id)
   if (!keep) return
   setTabs([keep])
-  if (currentPath !== `/c/${id}`) navigate(`/c/${id}`)
+  if (currentPath !== `/c/${id}`) navigate(tabPath(keep))
 }
 
 /** Move a tab to a new position in the strip — DesktopTabs' drag-and-drop
@@ -190,7 +198,7 @@ export function tabShortcutTarget(
   if (slot < 0) return null
   if (slot === 0) return '/'
   const tab = tabs[slot - 1]
-  return tab ? `/c/${tab.id}` : null
+  return tab ? tabPath(tab) : null
 }
 
 /** ⌘, (Ctrl+, elsewhere) opens Settings, as every Mac app and most desktop
@@ -460,7 +468,7 @@ export function initDesktopShell() {
       const target = shellShortcutTarget(e, useTabs.getState().tabs)
       if (target === null) return
       e.preventDefault()
-      if (target !== location.pathname) navigate(target)
+      if (target.split('?')[0] !== location.pathname) navigate(target)
     },
     true,
   )

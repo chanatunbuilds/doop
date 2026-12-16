@@ -4,7 +4,17 @@ import { beforeEach, expect, it, vi } from 'vitest'
 vi.mock('../src/lib/navigate', () => ({ navigate: vi.fn() }))
 vi.mock('../src/lib/auth', () => ({ authClient: {} }))
 vi.mock('../src/lib/shell', async (load) => ({ ...(await load<object>()), isDesktopShell: () => true }))
-import { moveTab, setTabsUser, tabShortcutTarget, useTabs } from '../src/lib/desktop'
+import {
+  closeOtherTabs,
+  closeTab,
+  ensureTab,
+  moveTab,
+  openCanvasTab,
+  setTabsUser,
+  tabShortcutTarget,
+  useTabs,
+} from '../src/lib/desktop'
+import { navigate } from '../src/lib/navigate'
 
 const seed = (ids: string[]) => useTabs.setState({ tabs: ids.map((id) => ({ id, name: id.toUpperCase() })) })
 const order = () => useTabs.getState().tabs.map((t) => t.id)
@@ -60,4 +70,22 @@ it('persists the new order under the signed-in account', () => {
   moveTab('a', 2)
   const stored = JSON.parse(localStorage.getItem('doop-open-tabs:u1') ?? '[]') as { id: string }[]
   expect(stored.map((t) => t.id)).toEqual(['b', 'c', 'a'])
+})
+
+it('keeps pages with their tabs through a reorder, rename and account restore', () => {
+  setTabsUser('u1')
+  ensureTab('a', 'A', 'draft')
+  ensureTab('b', 'B', 'b:page2')
+  moveTab('b', 0)
+  setTabsUser(null)
+  setTabsUser('u1')
+  expect(tabShortcutTarget(mod2, useTabs.getState().tabs, true)).toBe('/c/b?page=b%3Apage2')
+  openCanvasTab('a', 'Renamed')
+  expect(navigate).toHaveBeenLastCalledWith('/c/a?page=draft')
+  closeTab('a', '/c/a')
+  expect(navigate).toHaveBeenLastCalledWith('/c/b?page=b%3Apage2')
+  openCanvasTab('a')
+  expect(navigate).toHaveBeenLastCalledWith('/c/a')
+  closeOtherTabs('b', '/c/a')
+  expect(navigate).toHaveBeenLastCalledWith('/c/b?page=b%3Apage2')
 })

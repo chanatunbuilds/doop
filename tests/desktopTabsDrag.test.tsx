@@ -80,8 +80,57 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  history.replaceState(null, '', '/')
   vi.useRealTimers()
   useStore.setState(useStore.getInitialState())
+})
+
+function load(url: string, names = ['first', 'second']) {
+  history.replaceState(null, '', url)
+  const id = location.pathname.split('/')[2]!
+  /* The route changes before the previous room's canvas leaves the store. */
+  act(() => root.render(<DesktopTabs path={location.pathname} />))
+  act(() => useStore.getState().setCanvas(null))
+  const pages = names.map((name) => ({ id: `${id}:${name}`, name }))
+  act(() =>
+    useStore.getState().setCanvas({ id, name: id.toUpperCase(), pages, frames: [], createdAt: 0, updatedAt: 0 }),
+  )
+}
+
+it("returns to each tab's own page by click and Enter", () => {
+  const lastVisit = () => vi.mocked(navigate).mock.lastCall![0]
+  load('/c/a')
+  vi.mocked(api.workingCanvases).mockClear()
+  act(() => useStore.getState().setActivePage('a:second'))
+  expect(api.workingCanvases).not.toHaveBeenCalled()
+
+  click(tabEls()[1]!)
+  expect(navigate).toHaveBeenLastCalledWith('/c/b')
+  load(lastVisit())
+  act(() => useStore.getState().setActivePage('b:second'))
+  click(tabEls()[0]!)
+  load(lastVisit())
+  expect(useStore.getState().activePageId).toBe('a:second')
+
+  act(() => {
+    tabEls()[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  load(lastVisit())
+  expect(useStore.getState().activePageId).toBe('b:second')
+
+  /* A collaborator deleted A's saved page while B was open. */
+  click(tabEls()[0]!)
+  load(lastVisit(), ['first'])
+  expect(useStore.getState().activePageId).toBe('a:first')
+})
+
+it('leaves the active link alone and remembers the editor page while playing a prototype', () => {
+  load('/c/a?page=a%3Asecond')
+  click(tabEls()[0]!)
+  expect(navigate).not.toHaveBeenCalled()
+  load('/c/a/proto?page=a%3Afirst')
+  click(tabEls()[0]!)
+  expect(navigate).toHaveBeenLastCalledWith('/c/a?page=a%3Asecond')
 })
 
 it('shows live work on the selected tab and refreshes the other tabs together', async () => {
@@ -137,21 +186,21 @@ it('ignores a late result from before a tab switch and pauses checks while hidde
 
 describe('DesktopTabs drag reorder', () => {
   it('navigates on a click that never crossed the drag threshold', () => {
-    const tab = tabEls()[0]!
-    down(tab, 50)
-    move(52)
-    release(52)
+    const tab = tabEls()[1]!
+    down(tab, 150)
+    move(152)
+    release(152)
     click(tab)
-    expect(navigate).toHaveBeenCalledWith('/c/a')
+    expect(navigate).toHaveBeenCalledWith('/c/b')
     expect(order()).toEqual(['a', 'b', 'c'])
   })
 
   it('reorders on a drag past a sibling midpoint and swallows the drop click', () => {
-    down(tabEls()[0]!, 50)
-    move(160) /* past b's midpoint at 150 → drop slot 1 */
-    release(160)
+    down(tabEls()[1]!, 150)
+    move(40) /* past a's midpoint at 50 → drop slot 0 */
+    release(40)
     expect(order()).toEqual(['b', 'a', 'c'])
-    click(tabEls()[1]!)
+    click(tabEls()[0]!)
     expect(navigate).not.toHaveBeenCalled()
   })
 

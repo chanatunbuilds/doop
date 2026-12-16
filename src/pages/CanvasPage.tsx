@@ -27,7 +27,7 @@ import {
   barPrimaryCompactBtn,
 } from '../components/TopBar'
 import { LivePresence } from '../components/LivePresence'
-import { claimNewCanvas, ensureTab, openExternal } from '../lib/desktop'
+import { claimNewCanvas, openExternal } from '../lib/desktop'
 import { Stage } from '../components/Stage'
 import { Inspector } from '../components/Inspector'
 import { PagePanel } from '../components/PagePanel'
@@ -212,7 +212,6 @@ export function CanvasPage({
   /* what the page reads of the canvas: never the whole object, which a drag
      replaces on every step (CODESTYLE, React and the store) */
   const loadedCanvasId = useStore((s) => (s.canvas?.id === canvasId ? canvasId : null))
-  const canvasName = useStore((s) => s.canvas?.name)
   const fontScope = useStore((s) => s.canvas?.workspaceId ?? null)
   const connected = useStore((s) => s.connected)
   const presences = useStore((s) => s.presences)
@@ -333,14 +332,6 @@ export function CanvasPage({
   const updateReady = useStore((s) => s.updateReady)
   const limitWall = useStore((s) => s.limitWall)
   const canvasNotFound = useStore((s) => s.canvasNotFound)
-
-  /* keep the desktop shell's tab label in step with the live canvas name.
-     The store's canvas briefly lags a navigation (the previous page's data
-     until this one's ws init lands), so only sync when it's really ours —
-     otherwise closing a tab re-adds it from its own stale state. */
-  useEffect(() => {
-    if (loadedCanvasId && canvasName !== undefined) ensureTab(loadedCanvasId, canvasName)
-  }, [loadedCanvasId, canvasName])
 
   /* back from checkout on the way to a component library: open the Components
      tab, whose panel holds the note and takes it from here */
