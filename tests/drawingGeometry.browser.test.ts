@@ -347,6 +347,24 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     )
   })
 
+  it('keeps a peer cursor and its name the same size throughout a zoom', async () => {
+    await page.evaluate(() => {
+      window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 })
+      window.drawingHarness.peer({ x: 200, y: 150 })
+    })
+    const name = (await page.waitForSelector('.world ::-p-text(Peer)'))!
+    const sizes = await name.evaluate((label) => {
+      const arrow = label.parentElement!.querySelector('svg')!
+      // Measure immediately. A transition on the scale hides the bug once it finishes.
+      return [1, 2, 0.5].map((zoom) => {
+        window.drawingHarness.viewport({ x: 0, y: 0, zoom })
+        return [arrow.getBoundingClientRect().width, label.getBoundingClientRect().width]
+      })
+    })
+    expect(sizes[1]).toEqual(sizes[0])
+    expect(sizes[2]).toEqual(sizes[0])
+  })
+
   it('keeps a peer cursor on its spot while a frame switches density', async () => {
     await page.click('[aria-label="Frame"]')
     await drag([200, 200], [600, 600])
