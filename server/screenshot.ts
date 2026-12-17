@@ -85,6 +85,10 @@ export function launchBrowser(timeout?: number, protocolTimeout?: number): Promi
       '--hide-scrollbars',
       /* containers: no user namespaces for the sandbox, tiny /dev/shm */
       ...(env.CHROME_NO_SANDBOX ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+      /* macOS: headless Chrome rasterizes on the GPU there, and its gradient dithering is not repeatable (the same page
+         drawn twice can differ by one level in a band of pixels). Raster on the CPU, as a Linux server does, so a
+         render is the same every time. */
+      ...(process.platform === 'darwin' ? ['--disable-gpu-rasterization'] : []),
     ],
   })
 }
