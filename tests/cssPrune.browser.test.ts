@@ -40,6 +40,29 @@ describe.skipIf(!findBrowserPath())('unused CSS pruning', () => {
     expect(pruned).not.toContain('.unused')
   })
 
+  it('keeps escaped colons in class names while ignoring real pseudos', async () => {
+    await page.setContent('<div class="md:flex hover:bg-blue-600 dark:bg-slate-900 sm:p-4"></div>')
+    const pruned = await prune(String.raw`
+      @media (min-width: 768px) { .md\:flex { display: flex } }
+      .hover\:bg-blue-600:hover { background: blue }
+      .dark\:bg-slate-900 { background: black }
+      .sm\:p-4 { padding: 1rem }
+      .hover\:unused:hover { color: red }
+    `)
+
+    expect(pruned).toContain('.md\\:flex')
+    expect(pruned).toContain('.hover\\:bg-blue-600:hover')
+    expect(pruned).toContain('.dark\\:bg-slate-900')
+    expect(pruned).toContain('.sm\\:p-4')
+    expect(pruned).not.toContain('unused')
+  })
+
+  it('still ignores a pseudo after a literal backslash', async () => {
+    await page.setContent('<div class="end\\"></div>')
+
+    expect(await prune(String.raw`.end\\:hover { color: red }`)).toContain(String.raw`.end\\:hover`)
+  })
+
   it('keeps a selector it cannot test rather than guessing', async () => {
     const pruned = await prune('ul > :first-child { margin: 0 } :root { --brand: red }')
 
