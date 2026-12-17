@@ -56,6 +56,16 @@ describe('readFontFile', () => {
     expect(info).toMatchObject({ family: 'Brand Sans', weight: '300', style: 'normal' })
   })
 
+  it('skips a placeholder family but keeps names containing the word', () => {
+    const info = readFontFile(woff2({ family: 'False Creek', typographic: ' false ', weight: 700, italic: true }))
+    expect(info).toMatchObject({ family: 'False Creek', weight: '700', style: 'italic' })
+    expect(() => readFontFile(woff2({ family: 'FALSE' }))).toThrow(/family name/)
+  })
+
+  it('uses another language when the English family is a placeholder', () => {
+    expect(readFontFile(woff2({ family: 'false', frenchFamily: 'Étoile' })).family).toBe('Étoile')
+  })
+
   it('gives a variable font its weight range', () => {
     expect(readFontFile(woff2({ family: 'Flex', wght: [100, 900] })).weight).toBe('100 900')
   })
