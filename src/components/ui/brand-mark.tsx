@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { CodeIcon, ImageIcon, PdfIcon, PuzzleIcon, RadioTowerIcon, ServerIcon, VectorIcon, WebIcon } from './icons'
 import canvaLogo from './brand/canva.svg'
 import linearLogo from './brand/linear.svg'
+import posthogArt from './brand/app/posthog.svg'
 import slackLogo from './brand/slack.svg'
 import storybookLogo from './brand/storybook.svg'
 
@@ -389,6 +390,7 @@ export type AppIconBrand =
   | 'canva'
   | 'website'
   | 'live-app'
+  | 'posthog'
   | 'storybook'
   | 'pdf'
   | 'png'
@@ -494,6 +496,10 @@ const APP_TILES: Record<AppIconBrand, AppTile> = {
   },
   website: { tile: '#0177d3', art: chromeGlyph(WebIcon) },
   'live-app': { tile: '#1f9d55', art: chromeGlyph(RadioTowerIcon) },
+  posthog: {
+    tile: '#fff',
+    art: (side) => <img src={posthogArt} alt="" width={side} height={side} />,
+  },
   storybook: {
     tile: '#fff',
     art: (side) => <img src={storybookLogo} alt="" width={Math.round(side * 0.75)} height={Math.round(side * 0.75)} />,

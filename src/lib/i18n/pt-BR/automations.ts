@@ -241,4 +241,33 @@ export const automations: Catalog['automations'] = {
   installSlack: 'Instalar o Doop no Slack',
   slackDisconnectCopy:
     'Interrompe as menções a @Doop e o trabalho de design pendente do Slack neste workspace. Os canvases existentes continuam. Para remover o Doop do Slack também, desinstale o app nas configurações do workspace do Slack.',
+
+  /* PostHog */
+  continue: 'Continuar',
+  posthogConnectFailed: 'Não foi possível conectar o PostHog.',
+  posthogReachFailed: 'Não foi possível acessar o PostHog.',
+  posthogConnected: 'PostHog conectado.',
+  posthogProjectChanged: 'Projeto do PostHog alterado.',
+  posthogProject: 'Projeto do PostHog',
+  posthogPitch: 'Desenhe a partir do comportamento real dos visitantes',
+  posthogFootnote: 'Insights de página e mapas de calor',
+  changeProject: 'Trocar projeto',
+  connectPosthog: 'Conectar o PostHog',
+  changePosthogProject: 'Trocar o projeto do PostHog',
+  posthogLede:
+    'Os agentes leem como os visitantes usam uma página publicada (profundidade de rolagem, cliques, cliques de raiva, gravações que valem a pena assistir), e você pode pintar o mapa de calor de cliques sobre um frame importado.',
+  posthogInstance: 'Instância do PostHog',
+  posthogUsCloud: 'Nuvem dos EUA',
+  posthogEuCloud: 'Nuvem da UE',
+  posthogSelfHosted: 'Auto-hospedado',
+  posthogAddress: 'Endereço',
+  posthogKeyLabel: 'Chave de API pessoal',
+  posthogKeyBefore: 'Crie uma no PostHog em',
+  posthogKeyLink: 'Settings → Personal API keys',
+  posthogKeyAfter:
+    'com os escopos project:read e query:read. Ela fica criptografada no servidor e é usada só para as suas próprias leituras.',
+  posthogProjectLabel: 'Projeto',
+  posthogPickProject: 'Escolha um projeto',
+  posthogDisconnectCopy:
+    'Os agentes deixam de ler suas análises do PostHog e os mapas de calor deixam de aparecer. A chave é apagada do Doop; revogue-a no PostHog também se não precisar mais dela.',
 }

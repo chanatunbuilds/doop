@@ -2375,8 +2375,12 @@
 
 ## OSS integration scope
 
-The integration registries currently register Linear only. Canvas imports offer websites, live-app
-sync and GitHub repositories; frame exports offer PNG/JPG with progress feedback and desktop saving.
+The Integrations page lets people connect a PostHog project. On frames imported from a website,
+the frame and element menus can display clicks or rage clicks over the design. Heatmaps stay in
+the tab and disappear when the person switches projects or disconnects.
+
+Canvas imports offer websites, live-app sync and GitHub repositories. Frame exports include PNG
+and JPG with progress feedback and desktop saving.
 Figma, Canva and PSD are deferred. Migration 0019 is reserved for the deferred Figma integration;
 the OSS journal skips it while retaining the shared migration tags and timestamps for 0020–0022.
 Gemini cloud workers remain an operator-managed, opt-in pilot; see `docs/gemini-cloud-pilot.md`.

@@ -234,4 +234,33 @@ export const automations: Catalog['automations'] = {
   installSlack: 'Установить Doop в Slack',
   slackDisconnectCopy:
     'Отключить упоминания @Doop и остановить ожидающие задачи Slack в этом пространстве. Холсты сохранятся. Для удаления Doop из Slack удалите приложение в настройках пространства Slack.',
+
+  /* PostHog */
+  continue: 'Продолжить',
+  posthogConnectFailed: 'Не удалось подключить PostHog.',
+  posthogReachFailed: 'Не удалось связаться с PostHog.',
+  posthogConnected: 'PostHog подключён.',
+  posthogProjectChanged: 'Проект PostHog изменён.',
+  posthogProject: 'Проект PostHog',
+  posthogPitch: 'Учитывайте реальное поведение посетителей в дизайне',
+  posthogFootnote: 'Аналитика страниц и тепловые карты',
+  changeProject: 'Сменить проект',
+  connectPosthog: 'Подключить PostHog',
+  changePosthogProject: 'Сменить проект PostHog',
+  posthogLede:
+    'Агенты анализируют поведение посетителей на сайте, включая глубину прокрутки, обычные и раздражённые клики, и находят полезные записи сеансов. На импортированный фрейм можно наложить тепловую карту кликов.',
+  posthogInstance: 'Сервер PostHog',
+  posthogUsCloud: 'Облако в США',
+  posthogEuCloud: 'Облако в ЕС',
+  posthogSelfHosted: 'На своём сервере',
+  posthogAddress: 'Адрес',
+  posthogKeyLabel: 'Личный ключ API',
+  posthogKeyBefore: 'Создайте ключ в PostHog в разделе',
+  posthogKeyLink: 'Настройки → Личные ключи API',
+  posthogKeyAfter:
+    'с правами project:read и query:read. Ключ хранится на сервере в зашифрованном виде и используется только для чтения данных по вашим запросам.',
+  posthogProjectLabel: 'Проект',
+  posthogPickProject: 'Выберите проект',
+  posthogDisconnectCopy:
+    'Агенты потеряют доступ к аналитике PostHog, а тепловые карты перестанут отображаться. Doop удалит ключ. Если он больше не нужен, отзовите его и в PostHog.',
 }

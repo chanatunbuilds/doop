@@ -7,6 +7,7 @@ import { optionalIntegrations } from './optionalIntegrations'
 import type { PlainMessageKey, Translate } from '../lib/i18n'
 import { linearIntegration } from './linear'
 import { slackIntegration } from './slack'
+import { posthogIntegration } from './posthog'
 import { storybookIntegration } from './storybook'
 
 /**
@@ -91,6 +92,11 @@ type ClientIntegrationBase = Settings & {
   }
   isConnected(status: IntegrationsStatus): boolean
   ImportSection?: ComponentType<ImportSectionProps>
+  /** drawn in the stage's world layer, over the frames (world coordinates) */
+  StageOverlay?: ComponentType
+  /** rows at the end of a frame's right-click menu (on its name, or on any
+   *  element inside it); renders null to offer none */
+  FrameMenuItem?: ComponentType<{ frame: Frame }>
 }
 
 /** An automation-capable integration must bring its own tile — step chains
@@ -114,5 +120,6 @@ export const clientIntegrations: ClientIntegration[] = [
   ...optionalIntegrations,
   linearIntegration,
   slackIntegration,
+  posthogIntegration,
   storybookIntegration,
 ]

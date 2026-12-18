@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Frame } from '../shared/types'
+import { setPostHogConnected } from '../src/integrations/posthog/heatmaps'
 import { FrameContextMenu } from '../src/components/FrameContextMenu'
 import { ContextMenu, ContextMenuTrigger } from '../src/components/ui/context-menu'
 import { useStore } from '../src/lib/store'
@@ -31,6 +32,7 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  setPostHogConnected(false)
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -41,14 +43,14 @@ afterEach(() => {
   container.remove()
 })
 
-async function openFrameMenu(): Promise<Element> {
+async function openFrameMenu(target = frame): Promise<Element> {
   await act(async () => {
     root.render(
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <button>Frame</button>
         </ContextMenuTrigger>
-        <FrameContextMenu frame={frame} at={{ current: { x: 0, y: 0 } }} />
+        <FrameContextMenu frame={target} at={{ current: { x: 0, y: 0 } }} />
       </ContextMenu>,
     )
   })
@@ -71,6 +73,21 @@ async function openExportDialog(): Promise<Element> {
   await actWaitFor(() => expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true))
   return document.querySelector('[role="dialog"]')!
 }
+
+it('offers heatmaps on a connected imported page and removes them on disconnect', async () => {
+  const page = { ...frame, html: '<meta name="doop-import-source" content="https%3A%2F%2Fexample.com">' }
+  useStore.getState().setCanvas({ id: 'canvas', name: 'Report', frames: [page], createdAt: 0, updatedAt: 0 })
+  try {
+    setPostHogConnected(true)
+    const menu = await openFrameMenu(page)
+    expect(menu.textContent).toContain('Show PostHog click heatmap')
+    expect(menu.textContent).toContain('Show PostHog rage clicks')
+    act(() => setPostHogConnected(false))
+    expect(menu.textContent).not.toContain('PostHog')
+  } finally {
+    act(() => useStore.setState({ canvas: null }))
+  }
+})
 
 it('keeps Copy image URL in the frame menu, not the export dialog', async () => {
   const menu = await openFrameMenu()

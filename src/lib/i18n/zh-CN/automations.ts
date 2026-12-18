@@ -244,4 +244,31 @@ export const automations: Catalog['automations'] = {
   installSlack: '在 Slack 中安装 Doop',
   slackDisconnectCopy:
     '停止此工作区中的 @Doop 提及响应与待处理的 Slack 设计任务。现有画布会保留。若要同时从 Slack 中移除 Doop，请在 Slack 工作区设置中卸载该应用。',
+
+  /* PostHog */
+  continue: '继续',
+  posthogConnectFailed: '无法连接 PostHog。',
+  posthogReachFailed: '无法访问 PostHog。',
+  posthogConnected: '已连接 PostHog。',
+  posthogProjectChanged: '已更改 PostHog 项目。',
+  posthogProject: 'PostHog 项目',
+  posthogPitch: '根据访客的实际行为进行设计',
+  posthogFootnote: '页面分析和热力图',
+  changeProject: '更改项目',
+  connectPosthog: '连接 PostHog',
+  changePosthogProject: '更改 PostHog 项目',
+  posthogLede: 'Agent 可读取线上页面的滚动深度、点击、愤怒点击和值得查看的录屏。你还可以在导入的画框上叠加点击热力图。',
+  posthogInstance: 'PostHog 实例',
+  posthogUsCloud: '美国云服务',
+  posthogEuCloud: '欧盟云服务',
+  posthogSelfHosted: '自行托管',
+  posthogAddress: '地址',
+  posthogKeyLabel: '个人 API 密钥',
+  posthogKeyBefore: '在 PostHog 的',
+  posthogKeyLink: '设置 → 个人 API 密钥',
+  posthogKeyAfter: '中创建密钥，授予 project:read 和 query:read 权限。密钥在服务器上加密保存，仅供你读取数据。',
+  posthogProjectLabel: '项目',
+  posthogPickProject: '选择项目',
+  posthogDisconnectCopy:
+    'Agent 将停止读取 PostHog 分析数据，热力图将不再显示。密钥会从 Doop 中删除，如不再需要，请一并在 PostHog 中撤销。',
 }

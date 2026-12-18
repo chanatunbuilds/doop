@@ -246,4 +246,33 @@ export const automations = {
   installSlack: 'Install Doop in Slack',
   slackDisconnectCopy:
     'Stop @Doop mentions and pending Slack design work in this workspace. Existing canvases stay. To remove Doop from Slack too, uninstall the app in Slack’s workspace settings.',
+
+  /* PostHog */
+  continue: 'Continue',
+  posthogConnectFailed: 'Could not connect PostHog.',
+  posthogReachFailed: 'Could not reach PostHog.',
+  posthogConnected: 'PostHog connected.',
+  posthogProjectChanged: 'PostHog project changed.',
+  posthogProject: 'PostHog project',
+  posthogPitch: 'Design from how visitors really behave',
+  posthogFootnote: 'Page insights and heatmaps',
+  changeProject: 'Change project',
+  connectPosthog: 'Connect PostHog',
+  changePosthogProject: 'Change PostHog project',
+  posthogLede:
+    'Agents read how visitors use a live page (scroll depth, clicks, rage clicks, recordings worth watching), and you can paint its click heatmap over an imported frame.',
+  posthogInstance: 'PostHog instance',
+  posthogUsCloud: 'US cloud',
+  posthogEuCloud: 'EU cloud',
+  posthogSelfHosted: 'Self-hosted',
+  posthogAddress: 'Address',
+  posthogKeyLabel: 'Personal API key',
+  posthogKeyBefore: 'Create one in PostHog under',
+  posthogKeyLink: 'Settings → Personal API keys',
+  posthogKeyAfter:
+    'with the project:read and query:read scopes. It is stored encrypted on the server and used only for your own reads.',
+  posthogProjectLabel: 'Project',
+  posthogPickProject: 'Pick a project',
+  posthogDisconnectCopy:
+    'Agents stop reading your PostHog analytics and heatmaps stop painting. The key is deleted from Doop; revoke it in PostHog too if you no longer need it.',
 } as const
