@@ -93,6 +93,7 @@
         "knip": "6.55.0",
         "lint-staged": "^17.7.0",
         "mcp-remote": "0.18.1",
+        "oxc-parser": "0.161.0",
         "oxfmt": "0.82.0",
         "oxlint": "^1.97.0",
         "oxlint-plugin-eslint": "^1.97.0",
