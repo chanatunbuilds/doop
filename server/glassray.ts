@@ -21,7 +21,21 @@ export function signalsEnabled(): boolean {
   return !!env.GLASSRAY_API_KEY
 }
 
-init({ apiKey: env.GLASSRAY_API_KEY ?? '', endpoint: env.GLASSRAY_ENDPOINT })
+init({
+  apiKey: env.GLASSRAY_API_KEY ?? '',
+  endpoint: env.GLASSRAY_ENDPOINT,
+  // The SDK also puts failed tools' result text into trace status messages
+  // and recent calls on reports. Keep the outcome without the error body.
+  beforeSendSpan(span) {
+    return span.status ? { ...span, status: { code: span.status.code } } : span
+  },
+  beforeSend(report) {
+    const calls = report.context?.recent_tool_calls
+    if (!Array.isArray(calls)) return report
+    const recent = calls.map(({ tool, ok, ms, at }) => ({ tool, ok, ms, at }))
+    return { ...report, context: { ...report.context, recent_tool_calls: recent } }
+  },
+})
 
 /** How soon after an agent's change an edit or a delete still counts as a
  *  reaction to it. Longer and every later tidy-up of an old design would
@@ -164,36 +178,4 @@ export function flushDeletedAgentWork(): void {
 export async function flushSignals(): Promise<void> {
   flushDeletedAgentWork()
   await flush().catch(() => {})
-}
-
-/* Where an agent was last working. Every MCP request builds a fresh server,
-   and the tool that hands on a person's words (pass_on_user_reaction) names
-   no canvas, so without this their words reach Glassray tied to nothing. */
-
-const MAX_REMEMBERED_AGENTS = 10_000
-const lastCanvasByAgent = new Map<string, { canvasId: string; at: number }>()
-
-/** An agent is one person's client: the nearest thing to a session the stateless endpoint has. */
-const agentKey = (userId: string, client: string | undefined) => JSON.stringify([userId, client ?? ''])
-
-export function rememberAgentCanvas(
-  userId: string,
-  client: string | undefined,
-  canvasId: string,
-  now = Date.now(),
-): void {
-  const key = agentKey(userId, client)
-  lastCanvasByAgent.delete(key)
-  lastCanvasByAgent.set(key, { canvasId, at: now })
-  if (lastCanvasByAgent.size > MAX_REMEMBERED_AGENTS) {
-    const oldest = lastCanvasByAgent.keys().next().value
-    if (oldest) lastCanvasByAgent.delete(oldest)
-  }
-}
-
-/** The canvas this agent last touched, if recently enough that what the
- *  person says now is still about it (the window of AGENT_WORK_FRESH_MS). */
-export function lastAgentCanvas(userId: string, client: string | undefined, now = Date.now()): string | undefined {
-  const last = lastCanvasByAgent.get(agentKey(userId, client))
-  return last && now - last.at <= AGENT_WORK_FRESH_MS ? last.canvasId : undefined
 }

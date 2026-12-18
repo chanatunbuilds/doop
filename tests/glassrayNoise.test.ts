@@ -61,15 +61,6 @@ it('a sweep still gathering when the server stops is sent, not lost', async () =
   expect(sent).toHaveLength(1)
 })
 
-it("the canvas an agent last worked on is remembered for the person's words, for a while", () => {
-  const now = 1_000_000
-  glassray.rememberAgentCanvas('u1', 'claude-code', 'c1', now)
-  expect(glassray.lastAgentCanvas('u1', 'claude-code', now + 60_000)).toBe('c1')
-  expect(glassray.lastAgentCanvas('u1', 'cursor', now), "another of the person's agents is its own").toBeUndefined()
-  expect(glassray.lastAgentCanvas('u2', 'claude-code', now)).toBeUndefined()
-  expect(glassray.lastAgentCanvas('u1', 'claude-code', now + glassray.AGENT_WORK_FRESH_MS + 1)).toBeUndefined()
-})
-
 it('a reply sent twice carries the same id, so it is stored once', () => {
   for (let n = 0; n < 2; n++)
     glassray.userReaction('correction', {
@@ -82,9 +73,4 @@ it('a reply sent twice carries the same id, so it is stored once', () => {
     ['doop-reply-r1', 'correction'],
     ['doop-reply-r1', 'correction'],
   ])
-})
-
-it('keeps canvas associations separate when client names include a delimiter', () => {
-  glassray.rememberAgentCanvas('user:team', 'client', 'canvas')
-  expect(glassray.lastAgentCanvas('user', 'team:client')).toBeUndefined()
 })
