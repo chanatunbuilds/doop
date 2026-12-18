@@ -6,9 +6,15 @@ import type { Frame } from '../shared/types'
 import { FrameContextMenu } from '../src/components/FrameContextMenu'
 import { ContextMenu, ContextMenuTrigger } from '../src/components/ui/context-menu'
 import { useStore } from '../src/lib/store'
+import * as frameExport from '../src/lib/frameExport'
+import { posthog } from '../src/lib/posthog'
+import { useExportTargets } from '../src/integrations/optionalIntegrations'
 import { actWaitFor } from './support/actWaitFor.ts'
 
-vi.mock('../src/integrations/optionalIntegrations', () => ({ optionalIntegrations: [], useExportTargets: () => [] }))
+vi.mock('../src/integrations/optionalIntegrations', () => ({
+  optionalIntegrations: [],
+  useExportTargets: vi.fn(() => []),
+}))
 vi.mock('../src/integrations/optionalMessages', () => ({ en: {}, ptBR: {}, ru: {}, zhCN: {} }))
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
@@ -39,6 +45,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.mocked(useExportTargets).mockReset()
+  vi.restoreAllMocks()
 })
 
 async function openFrameMenu(): Promise<Element> {
@@ -117,6 +125,43 @@ it('offers the whole selection as one PDF', async () => {
   const dialog = await openExportDialog()
   expect(dialog.textContent).toContain('Download PDF of 2 frames')
   expect(dialog.textContent).toContain('One vector page per frame')
+})
+
+it.each(['file', 'send'])('exports and counts the whole selection for a %s destination', async (id) => {
+  const other = { ...frame, id: 'other', name: 'Other' }
+  useStore.setState({
+    canvas: { id: 'canvas', name: 'Test', createdAt: 0, updatedAt: 0, frames: [other, frame] },
+    selectedIds: [frame.id, other.id],
+  })
+  const batch = vi.spyOn(frameExport, 'downloadFrameExports').mockResolvedValue(undefined)
+  vi.spyOn(frameExport, 'downloadFrameExport').mockResolvedValue(undefined)
+  const send = vi.fn(async () => {})
+  vi.mocked(useExportTargets).mockReturnValue([
+    {
+      id,
+      title: 'Destination',
+      blurb: '',
+      icon: null,
+      frameTitle: (count) => `Export ${count} frames`,
+      frameHint: '',
+      checklist: () => ({ title: '', icon: null, lede: '', action: '' }),
+      ...(id === 'file' ? { format: 'png' as const } : { send }),
+    },
+  ])
+  const dialog = await openExportDialog()
+  const row = Array.from(dialog.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes('Export 2 frames'),
+  )!
+  await act(async () => row.click())
+  if (id === 'file') expect(batch).toHaveBeenCalledWith([other, frame], 'png', 2)
+  else expect(send).toHaveBeenCalledWith([other, frame])
+  expect(posthog.capture).toHaveBeenLastCalledWith('frames_exported', {
+    destination: id,
+    frame_count: 2,
+    source: 'frame_menu',
+    target: 'frame',
+  })
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
 })
 
 it('downloads the frame as an HTML file from the export dialog', async () => {

@@ -4,6 +4,7 @@ import { navigate } from '../lib/navigate'
 import {
   downloadElementExport,
   downloadFrameExport,
+  downloadFrameExports,
   downloadFrameHtml,
   downloadFramesPdf,
   type ElementTarget,
@@ -98,15 +99,14 @@ export function FrameExportModal({
         description={target.frameHint}
         trailing={'format' in target ? downloadMark : undefined}
         onClick={() => {
-          if ('format' in target) return download(target.format)
+          trackExport(target.id, group.length, 'frame_menu')
           if ('Dialog' in target) {
-            trackExport(target.id, group.length, 'frame_menu')
             setDialog({ Dialog: target.Dialog, frames: group })
-          } else {
-            trackExport(target.id, 1, 'frame_menu')
-            void target.send([frame])
-            onClose()
+            return
           }
+          if ('format' in target) void downloadFrameExports(group, target.format, settings.scale)
+          else void target.send(group)
+          onClose()
         }}
       />
     )

@@ -515,6 +515,15 @@ it('brings a scale the frame is too big for down to the largest it allows, and s
   )
 })
 
+it.each([1, 2])('keeps the reduced-scale notice after saving a batch of %i', async (count) => {
+  vi.mocked(rasterizeFrame).mockResolvedValue(new Blob(['png'], { type: 'image/png' }))
+  const large = { ...frame, width: 1440, height: 6000 }
+  await downloadFrameExports(count === 1 ? [large] : [large, { ...frame, id: 'small' }], 'png', 4)
+  const scale = vi.mocked(rasterizeFrame).mock.calls[0]![1].scale
+  expect(clicked).toHaveLength(count)
+  expect(useStore.getState().notice?.text).toContain(`exported at ${scale}x, the largest this frame allows`)
+})
+
 it('copies the PNG at the picked scale', async () => {
   vi.mocked(rasterizeFrame).mockResolvedValue(new Blob(['png'], { type: 'image/png' }))
   const { written } = stubClipboard()

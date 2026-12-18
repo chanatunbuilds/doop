@@ -476,6 +476,7 @@ export async function downloadFrameExports(
   let lastFileName = ''
   const failures: string[] = []
   const warnings = new Set<string>()
+  const notes = new Set<string>()
   const downloads: NonNullable<NoticeDetails['downloads']> = []
   await tracked(
     frames.map((frame) => frame.id),
@@ -492,6 +493,7 @@ export async function downloadFrameExports(
             if (trySave(result.blob, result.fileName)) {
               lastFileName = result.fileName
               saved += 1
+              if (result.note) notes.add(result.note)
               if (details)
                 downloads.push({
                   name: result.fileName,
@@ -513,29 +515,13 @@ export async function downloadFrameExports(
       }
     },
   )
-  if (failures.length) {
-    report(
-      `${t('tools.exportSaved', { label, saved, total: frames.length })} — ${failures[0]}`,
-      [...warnings],
-      downloads,
-      format,
-    )
-  } else if (warnings.size || downloads.length) {
-    report(
-      details ? details.ready(saved) : t('tools.exportSaved', { label, saved, total: frames.length }),
-      [...warnings],
-      downloads,
-      format,
-    )
-  } else if (isDesktopShell()) {
-    report(null)
-  } else {
-    report(
-      frames.length === 1
-        ? t('panels.exportReady', { name: lastFileName })
-        : t('tools.exportSaved', { label, saved, total: frames.length }),
-    )
-  }
+  const summary = t('tools.exportSaved', { label, saved, total: frames.length })
+  let outcome: string | null
+  if (failures.length) outcome = `${summary} — ${failures[0]}`
+  else if (warnings.size || downloads.length) outcome = details ? details.ready(saved) : summary
+  else if (isDesktopShell()) outcome = null
+  else outcome = frames.length === 1 ? t('panels.exportReady', { name: lastFileName }) : summary
+  report([outcome, ...notes].filter(Boolean).join(' · ') || null, [...warnings], downloads, format)
 }
 
 /** Render the frame and put the PNG itself on the clipboard, reporting
