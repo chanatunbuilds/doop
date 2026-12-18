@@ -92,6 +92,8 @@ page: [INDEX.md](INDEX.md).
   highlights the target, and previews a closed curve when approaching the first anchor.
   Alt bypasses snapping. Double-clicking a native path opens `PathEditor.tsx`: anchors and
   Bézier handles can be dragged, and points can switch between corners and curves or be deleted.
+  Inside an unselected frame the path waits for the double-click's own layer hit test to select
+  the frame, even when the mouse is already up. A newer selection cancels that pending click.
   Drawing and editing use 0.75px guide strokes, 5px anchor markers and 4px handle markers at every
   zoom. Invisible 18px editing targets keep the smaller markers easy to grab.
   Each completed edit is one undo step. Alt moves a handle independently; Shift constrains
