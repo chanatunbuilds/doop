@@ -82,7 +82,13 @@ function FrameHeatmap({ frame, data }: { frame: Frame; data: HeatmapData }) {
   return (
     <div
       className="pointer-events-none absolute"
-      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
+      style={{
+        left: frame.x,
+        top: frame.y,
+        width: frame.width,
+        height: frame.height,
+        transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
+      }}
       data-posthog-heatmap={frame.id}
     >
       <canvas ref={ref} className="absolute inset-0 size-full" />
