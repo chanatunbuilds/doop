@@ -88,12 +88,13 @@ it('shares gallery markup without import identities, including live previews and
   const root = `/api/canvases/${canvas.id}`
   const created = await author.post(`${root}/components`, {
     name: 'Badge',
-    html: '<div class="badge" data-figma-component="import-key"><span data-figma-component="nested-key">Save</span></div>',
+    html: '<div class="badge" data-figma-component="import-key"><link rel="stylesheet" href="/badge.css" data-figma-component="head-key"><span data-figma-component="nested-key">Save</span></div>',
     autoProps: false,
   })
   expect(created.status).toBe(200)
   const { component } = await created.json()
   expect(component.template).toContain('import-key')
+  expect(component.head.join('')).toContain('head-key')
   const edit = await author.patch(`${root}/components/${component.id}`, {
     find: 'class="badge"',
     replace: 'class="badge fresh"',
@@ -121,10 +122,13 @@ it('shares gallery markup without import identities, including live previews and
     expect(versions.revisions).toHaveLength(1)
     expect(versions.revisions[0].template).toContain('Save')
     expect(versions.revisions[0].template).not.toContain('data-figma-component')
+    expect(versions.revisions[0].head.join('')).toContain('/badge.css')
+    expect(versions.revisions[0].head.join('')).not.toContain('head-key')
 
     const owned = await (await author.post(`${root}/duplicate`)).json()
     expect(owned.components[0].template).toContain('import-key')
     expect(owned.components[0].template).toContain('nested-key')
+    expect(owned.components[0].head.join('')).toContain('head-key')
     expect(owned.frames.some((item: { html: string }) => item.html.includes('import-key'))).toBe(true)
   } finally {
     await author.delete(`${root}/publish`)
@@ -172,7 +176,12 @@ it('copies a selection once, reuses edited children and never opens an upstream 
     expect(response.status).toBe(200)
     return (await response.json()).component.id as string
   }
-  const button = await create(author, privateKit.id, 'Button', '<button data-figma-component="figma-key">Save</button>')
+  const button = await create(
+    author,
+    privateKit.id,
+    'Button',
+    '<button data-figma-component="figma-key"><link rel="stylesheet" href="/button.css" data-figma-component="head-key">Save</button>',
+  )
   const hidden = await create(author, privateKit.id, 'Secret', '<div>Private</div>')
   const imported = await author.post(`/api/canvases/${source.id}/components/import`, {
     sourceCanvasId: privateKit.id,
@@ -215,6 +224,7 @@ it('copies a selection once, reuses edited children and never opens an upstream 
     expect(here).not.toHaveProperty('source')
     expect(here).not.toHaveProperty('communityOrigin')
     expect(here.template).not.toContain('figma-key')
+    expect(JSON.stringify(here)).not.toContain('head-key')
     for (const name of ['Card', 'Form']) expect(local.find((def) => def.name === name)?.template).toContain(here.id)
     const edit = await visitor.patch(`/api/canvases/${target.id}/components/${here.id}`, {
       name: 'Buy now',

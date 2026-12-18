@@ -168,7 +168,7 @@ export function communityPicker(source: Canvas, target: Canvas) {
         autoProps: false,
         html: withoutImportIdentity(serializeOuter(root)),
         css: withCarriedFaces(css, tokensCss(tokens, source.tokenThemes)),
-        community: { origin: origin(id), head: def.head, reuse: [...reuse] },
+        community: { origin: origin(id), head: def.head.map(withoutImportIdentity), reuse: [...reuse] },
       }
     })
     return { type: 'create-components' as const, entries, ids: { components: [...ids.values()] } }

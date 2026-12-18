@@ -9,6 +9,14 @@ it('persists a complete canvas duplicate across a server restart', async () => {
 
     const source = await (await owner.post('/api/canvases', { name: 'Persistent design' })).json()
     const sourceFrame = await (await owner.post(`/api/canvases/${source.id}/frames`, { name: 'Image frame' })).json()
+    /* A pin keeps its own HTML, even after the imported frame changes. */
+    const pinned = '<h1 data-figma-component="pin-key">First draft</h1>'
+    expect((await owner.patch(`/api/frames/${sourceFrame.id}`, { html: pinned })).status).toBe(200)
+    const sourceReference = await (
+      await owner.post(`/api/canvases/${source.id}/references`, { frameId: sourceFrame.id })
+    ).json()
+    expect(sourceReference.html).toBe(pinned)
+
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
       'base64',
@@ -35,13 +43,19 @@ it('persists a complete canvas duplicate across a server restart', async () => {
         })
       ).status,
     ).toBe(200)
-    const sourceReference = await (
-      await owner.post(`/api/canvases/${source.id}/references`, { frameId: sourceFrame.id })
-    ).json()
+    const publish = await owner.req(`/api/canvases/${source.id}/publish`, {
+      method: 'PUT',
+      body: JSON.stringify({ category: 'app' }),
+    })
+    expect(publish.status).toBe(200)
+    const galleryCopy = await (await owner.post(`/api/community/${source.id}/copy`)).json()
+    expect(galleryCopy.references[0].html).toContain('First draft')
+    expect(galleryCopy.references[0].html).not.toContain('pin-key')
 
     const duplicateResponse = await owner.post(`/api/canvases/${source.id}/duplicate`)
     const duplicate = await duplicateResponse.json()
     expect(duplicateResponse.status, JSON.stringify(duplicate)).toBe(200)
+    expect(duplicate.references[0].html).toBe(pinned)
 
     const dataDir = server.dataDir
     await server.stop({ keepData: true })
@@ -67,6 +81,10 @@ it('persists a complete canvas duplicate across a server restart', async () => {
     expect(restored.references).toHaveLength(1)
     expect(restored.references[0].id).not.toBe(sourceReference.id)
     expect(restored.references[0].frameId).toBe(restored.frames[0].id)
+    expect(restored.references[0].html).toBe(pinned)
+
+    const restoredGallery = await (await signedIn.get(`/api/canvases/${galleryCopy.id}`)).json()
+    expect(restoredGallery.references[0].html).toBe(galleryCopy.references[0].html)
 
     const assetPath = new URL(restored.frames[0].html.match(/src="([^"]+)"/)![1]).pathname
     const copiedAsset = await fetch(`${server.base}${assetPath}`)

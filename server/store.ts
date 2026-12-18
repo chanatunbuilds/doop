@@ -1340,6 +1340,7 @@ class Store {
       ...ref,
       id: nanoid(10),
       frameId: frameIds.get(ref.frameId) ?? ref.frameId,
+      html: options.community ? withoutImportIdentity(ref.html) : ref.html,
       pinnedBy: by,
       pinnedAt: now,
     }))
@@ -1368,9 +1369,11 @@ class Store {
               ...(options.community
                 ? {
                     template: withoutImportIdentity(def.template),
+                    head: def.head.map(withoutImportIdentity),
                     history: def.history.map((version) => ({
                       ...version,
                       template: withoutImportIdentity(version.template),
+                      head: version.head.map(withoutImportIdentity),
                     })),
                   }
                 : {}),
