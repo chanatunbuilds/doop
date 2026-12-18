@@ -7,6 +7,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { Pool } from 'pg'
 import * as schema from './schema.ts'
+import { upgradeLegacyJournal } from './upgradeLegacyJournal.ts'
 
 /**
  * DATABASE_URL set   -> real Postgres (production: Railway/Fly managed PG)
@@ -49,6 +50,7 @@ export async function initDb(): Promise<void> {
     db = postgres
     pool = postgres.$client
     const { migrate } = await import('drizzle-orm/node-postgres/migrator')
+    await upgradeLegacyJournal(db, MIGRATIONS)
     await migrate(db, { migrationsFolder: MIGRATIONS })
   } else {
     const { PGlite } = await import('@electric-sql/pglite')
@@ -61,8 +63,9 @@ export async function initDb(): Promise<void> {
     pgliteClient = new PGlite(dir)
     const pgliteDb = drizzle(pgliteClient, { schema })
     const { migrate } = await import('drizzle-orm/pglite/migrator')
-    await migrate(pgliteDb, { migrationsFolder: MIGRATIONS })
     db = pgliteDb as unknown as Db
+    await upgradeLegacyJournal(db, MIGRATIONS)
+    await migrate(pgliteDb, { migrationsFolder: MIGRATIONS })
   }
 }
 

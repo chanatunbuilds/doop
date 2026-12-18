@@ -1,54 +1,82 @@
-import { mkdtemp, readFile, rm, writeFile, mkdir, copyFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { drizzle } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
 import { expect, it } from 'vitest'
+import type { Db } from '../server/db/index.ts'
+import { upgradeLegacyJournal } from '../server/db/upgradeLegacyJournal.ts'
 
-it('upgrades an existing OSS database without the deferred Figma migration', async () => {
-  const migrationsFolder = path.resolve('server/db/migrations')
-  const journal = JSON.parse(await readFile(path.join(migrationsFolder, 'meta/_journal.json'), 'utf8')) as {
-    entries: { tag: string; idx: number; when: number }[]
-  }
-  const baseline = await mkdtemp(path.join(tmpdir(), 'doop-sync-migrations-'))
-  const client = new PGlite()
-  try {
-    await mkdir(path.join(baseline, 'meta'))
-    const entries = journal.entries.filter((entry) => entry.tag < '0018')
-    await writeFile(path.join(baseline, 'meta/_journal.json'), JSON.stringify({ ...journal, entries }))
-    for (const entry of entries) {
-      await copyFile(path.join(migrationsFolder, `${entry.tag}.sql`), path.join(baseline, `${entry.tag}.sql`))
+const migrationsFolder = path.resolve('server/db/migrations')
+const migrations = readMigrationFiles({ migrationsFolder })
+
+/* Build the historical shapes from the migrations that created their tables. In particular
+   0074 used to include frame_statuses without print_colors and 0076 added visitor grants.
+   Drizzle reads the most recent timestamp, so a single journal row suffices for these cases. */
+const preActor = [19, 44, 45, 59, 64, 76, 77, 78]
+const cases = [
+  { version: '0017', time: 1789786843578, end: 17, omit: [] },
+  { version: '0074', time: 1797032518843, end: 79, omit: preActor },
+  { version: '0076', time: 1797578052274, end: 88, omit: [19, 44, 45, 64, 83] },
+  { version: '0087', time: 1797521496130, end: 87, omit: [] },
+]
+
+it.each(cases)(
+  'upgrades a $version database twice and preserves existing rows',
+  async ({ version, time, end, omit }) => {
+    const client = new PGlite()
+    try {
+      await client.exec(
+        'CREATE SCHEMA drizzle; CREATE TABLE drizzle.__drizzle_migrations (id serial PRIMARY KEY, hash text NOT NULL, created_at bigint)',
+      )
+      await client.query("INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES ('baseline',$1)", [time])
+      for (const [i, migration] of migrations.slice(0, end + 1).entries()) {
+        if (!omit.includes(i)) await client.exec(migration.sql.join('\n'))
+      }
+      await client.exec(`
+        INSERT INTO local_agent_preferences (user_id, enabled, model) VALUES ('existing', true, 'default');
+        INSERT INTO canvases(id, name, created_at, updated_at) VALUES ('canvas', 'My canvas', 1, 1)
+      `)
+      const hasPins = version !== '0087'
+      if (hasPins)
+        await client.exec(
+          "INSERT INTO memory_references VALUES ('pin','canvas','frame','title','<div>saved</div>',30,40,'existing',1)",
+        )
+      if (version === '0076') await client.exec("INSERT INTO actor_ticket_holders VALUES ('visitor','canvas')")
+      const db = drizzle(client)
+      if (version === '0076') {
+        // A later diverging schema must stop before any writes instead of silently missing columns.
+        await client.exec('UPDATE drizzle.__drizzle_migrations SET created_at = 1800000000000')
+        await expect(upgradeLegacyJournal(db as unknown as Db, migrationsFolder)).rejects.toThrow(
+          'Unrecognized migration history',
+        )
+        await client.query('UPDATE drizzle.__drizzle_migrations SET created_at = $1', [time])
+      }
+      for (let run = 0; run < 2; run++) {
+        await upgradeLegacyJournal(db as unknown as Db, migrationsFolder)
+        await migrate(db, { migrationsFolder })
+      }
+
+      expect((await client.query('SELECT user_id, enabled FROM local_agent_preferences')).rows).toEqual([
+        { user_id: 'existing', enabled: true },
+      ])
+      expect((await client.query('SELECT html FROM memory_references')).rows).toEqual(
+        hasPins ? [{ html: '<div>saved</div>' }] : [],
+      )
+      expect((await client.query('SELECT user_id FROM actor_ticket_holders')).rows).toEqual(
+        version === '0076' ? [{ user_id: 'visitor' }] : [],
+      )
+      expect(
+        (await client.query('SELECT name, print_colors, frame_store, pending_actor_revoke FROM canvases')).rows,
+      ).toEqual([{ name: 'My canvas', print_colors: null, frame_store: null, pending_actor_revoke: null }])
+      await client.exec(
+        'SELECT refresh_token, api_base FROM integrations; SELECT frame_statuses FROM workspaces; SELECT role FROM onboarding_profiles',
+      )
+      await client.exec("DELETE FROM canvases WHERE id = 'canvas'")
+      expect((await client.query('SELECT * FROM actor_ticket_holders')).rows).toEqual([])
+    } finally {
+      await client.close()
     }
-    const db = drizzle(client)
-    await migrate(db, { migrationsFolder: baseline })
-    await client.exec(
-      "INSERT INTO local_agent_preferences (user_id, enabled, model) VALUES ('existing-user', true, 'default')",
-    )
-    await migrate(db, { migrationsFolder })
-    await migrate(db, { migrationsFolder })
-    const existing = await client.query('SELECT user_id, enabled FROM local_agent_preferences')
-    expect(existing.rows).toEqual([{ user_id: 'existing-user', enabled: true }])
-    const tables = await client.query<{ table_name: string }>(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
-    )
-    expect(tables.rows.map((row) => row.table_name)).toEqual(
-      expect.arrayContaining([
-        'image_prefs',
-        'agent_keys',
-        'linear_installations',
-        'linear_oauth_states',
-        'linear_sessions',
-        'agent_feedback',
-        'fonts',
-      ]),
-    )
-    const deferred = await client.query(
-      "SELECT column_name FROM information_schema.columns WHERE table_name = 'integrations' AND column_name = 'refresh_token'",
-    )
-    expect(deferred.rows).toEqual([])
-  } finally {
-    await client.close()
-    await rm(baseline, { recursive: true, force: true })
-  }
-}, 30_000)
+  },
+  30_000,
+)
