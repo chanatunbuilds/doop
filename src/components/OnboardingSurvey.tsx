@@ -39,8 +39,8 @@ import {
  * reopens it with the current ones. `onDone` receives the answers (a skipped
  * question is null) and saves them; a rejection keeps the modal open with the
  * error under the actions. Closing the modal (Esc, the backdrop) hands over
- * what is answered so far. After a save fails, closing dismisses the
- * survey for this visit without another write.
+ * what is answered so far. While a save is pending or after it fails,
+ * closing dismisses the survey for this visit without another write.
  */
 
 const glyph = { size: 17 } as const
@@ -79,6 +79,7 @@ export function OnboardingSurvey({
   const [answers, setAnswers] = useState<OnboardingAnswers>(initial)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const canDismiss = saving || failed
 
   const current: OnboardingStep = ONBOARDING_STEPS[step] ?? 'role'
   const last = step === TOTAL - 1
@@ -120,16 +121,16 @@ export function OnboardingSurvey({
   return (
     <Modal
       size="lg"
-      showClose={failed}
+      showClose={canDismiss}
       className="flex flex-col p-0 sm:p-0"
-      onClose={failed ? onDismiss : () => void finish(answers)}
+      onClose={canDismiss ? onDismiss : () => void finish(answers)}
       onKeyDown={keepKeys}
       onKeyUp={keepKeys}
       data-testid="onboarding-survey"
     >
       <div className="flex items-center justify-between px-5 pt-5 sm:px-8 sm:pt-7">
         <Wordmark size="sm" />
-        <div className={cn('flex items-center gap-1.5', failed && 'mr-6')} aria-label={stepLabel}>
+        <div className={cn('flex items-center gap-1.5', canDismiss && 'mr-6')} aria-label={stepLabel}>
           {ONBOARDING_STEPS.map((id, i) => (
             <span
               key={id}
@@ -144,24 +145,28 @@ export function OnboardingSurvey({
       <div className="px-5 pt-6 sm:px-8">
         {current === 'role' ? (
           <Question title={t('onboarding.roleTitle')} lede={t('onboarding.roleLede')}>
-            {ROLE_OPTIONS.map((option) => (
+            {ROLE_OPTIONS.map((option, index) => (
               <OptionTile
                 key={option.id}
                 option={option}
                 glyph={ROLE_GLYPHS[option.id]}
                 selected={answers.role === option.id}
+                firstUnanswered={!answered && index === 0}
+                disabled={saving}
                 onClick={() => setAnswers({ ...answers, role: option.id })}
               />
             ))}
           </Question>
         ) : (
           <Question title={t('onboarding.intentTitle')} lede={t('onboarding.intentLede')}>
-            {INTENT_OPTIONS.map((option) => (
+            {INTENT_OPTIONS.map((option, index) => (
               <OptionTile
                 key={option.id}
                 option={option}
                 glyph={INTENT_GLYPHS[option.id]}
                 selected={answers.intent === option.id}
+                firstUnanswered={!answered && index === 0}
+                disabled={saving}
                 onClick={() => setAnswers({ ...answers, intent: option.id })}
               />
             ))}
@@ -193,11 +198,27 @@ export function OnboardingSurvey({
 }
 
 function Question({ title, lede, children }: { title: string; lede: string; children: ReactNode }) {
+  function moveSelection(event: KeyboardEvent<HTMLDivElement>) {
+    const step =
+      event.key === 'ArrowDown' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+          ? -1
+          : 0
+    if (!step || !(event.target instanceof HTMLButtonElement)) return
+    event.preventDefault()
+    const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    const index = options.indexOf(event.target)
+    const next = options[(index + step + options.length) % options.length]
+    next?.focus()
+    next?.click()
+  }
+
   return (
     <>
       <ModalTitle className="text-title font-semibold">{title}</ModalTitle>
       <ModalLede className="mt-1.5 text-lead">{lede}</ModalLede>
-      <div className="mt-6 grid gap-2.5 sm:grid-cols-2" role="radiogroup">
+      <div className="mt-6 grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label={title} onKeyDown={moveSelection}>
         {children}
       </div>
     </>
@@ -209,11 +230,15 @@ function OptionTile<Id extends string>({
   option,
   glyph,
   selected,
+  firstUnanswered,
+  disabled,
   onClick,
 }: {
   option: OnboardingOption<Id>
   glyph: ReactNode
   selected: boolean
+  firstUnanswered: boolean
+  disabled: boolean
   onClick: () => void
 }) {
   const t = useT()
@@ -221,6 +246,8 @@ function OptionTile<Id extends string>({
     <Pressable
       role="radio"
       aria-checked={selected}
+      tabIndex={selected || firstUnanswered ? 0 : -1}
+      disabled={disabled}
       data-option={option.id}
       focus="ring"
       onClick={onClick}

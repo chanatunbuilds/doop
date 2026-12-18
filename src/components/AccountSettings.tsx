@@ -83,6 +83,7 @@ function OnboardingSettings() {
   /* the onboarding questionnaire's answers: shown as a line, redone in the same modal */
   const [onboarding, setOnboarding] = useState<OnboardingProfile | null>()
   const [redoing, setRedoing] = useState(false)
+  const surveySession = useRef(0)
   const [onboardingSaved, setOnboardingSaved] = useState(false)
   useEffect(() => {
     let live = true
@@ -95,7 +96,10 @@ function OnboardingSettings() {
     }
   }, [])
   async function saveOnboarding(answers: OnboardingAnswers) {
+    const session = surveySession.current
     const { profile } = await api.saveOnboarding(answers)
+    // A dismissed save can finish after the person starts editing again.
+    if (session !== surveySession.current) return
     setOnboarding(profile)
     setRedoing(false)
     setOnboardingSaved(true)
@@ -114,7 +118,13 @@ function OnboardingSettings() {
         <CardRow
           label={t('onboarding.aboutRow')}
           action={
-            <Button size="sm" onClick={() => setRedoing(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                surveySession.current++
+                setRedoing(true)
+              }}
+            >
               {t('onboarding.aboutUpdate')}
             </Button>
           }

@@ -43,6 +43,64 @@ async function click(el: Element) {
 
 const option = (id: string) => survey().querySelector(`[data-option="${id}"]`)!
 
+function tabStops() {
+  return [...survey().querySelectorAll<HTMLButtonElement>('[role="radio"]')].filter((el) => el.tabIndex === 0)
+}
+
+it('keeps one radio in the tab order and wraps selection and focus in both directions', async () => {
+  await render()
+  expect(tabStops()).toEqual([option('designer')])
+  await act(async () => tabStops()[0]!.focus())
+  for (const [key, id] of [
+    ['ArrowLeft', 'exploring'],
+    ['ArrowRight', 'designer'],
+    ['ArrowDown', 'engineer'],
+    ['ArrowUp', 'designer'],
+  ] as const) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    await act(async () => document.activeElement!.dispatchEvent(event))
+    expect(event.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(option(id))
+    expect(option(id).getAttribute('aria-checked')).toBe('true')
+    expect(tabStops()).toEqual([option(id)])
+  }
+  await click(button('Continue'))
+  expect(tabStops()).toEqual([option('landing_page')])
+  await click(option('email'))
+  expect(tabStops()).toEqual([option('email')])
+})
+
+it.each(['close', 'Escape', 'backdrop'])('allows %s to dismiss a pending save without resubmitting', async (action) => {
+  let resolve!: () => void
+  done.mockReturnValueOnce(
+    new Promise<void>((complete) => {
+      resolve = complete
+    }),
+  )
+  await render()
+  await click(button('Skip'))
+  await click(button('Skip'))
+  expect(button('Skip').disabled).toBe(true)
+  if (action === 'close') {
+    const close = survey().querySelector('[aria-label="Close"]')
+    expect(close).toBeTruthy()
+    await click(close!)
+  } else if (action === 'Escape') {
+    await act(async () => survey().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  } else {
+    // Radix attaches its outside-pointer listener one task after opening the modal.
+    await new Promise((done) => setTimeout(done, 0))
+    const overlay = survey().previousElementSibling!
+    await act(async () =>
+      overlay.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })),
+    )
+    await click(overlay)
+  }
+  expect(dismiss).toHaveBeenCalledOnce()
+  expect(done).toHaveBeenCalledOnce()
+  await act(async () => resolve())
+})
+
 it('walks the two questions and hands over both answers', async () => {
   await render()
   expect(survey().textContent).toContain('What best describes you?')
@@ -82,8 +140,10 @@ it('goes back without losing an answer, and skipping clears a pick', async () =>
 it('starts from the saved answers when reopened from Settings', async () => {
   await render({ role: 'marketer', intent: 'email' })
   expect(option('marketer').getAttribute('aria-checked')).toBe('true')
+  expect(tabStops()).toEqual([option('marketer')])
   await click(button('Continue'))
   expect(option('email').getAttribute('aria-checked')).toBe('true')
+  expect(tabStops()).toEqual([option('email')])
 })
 
 it('keeps its keys away from the canvas shortcuts, except Escape', async () => {
