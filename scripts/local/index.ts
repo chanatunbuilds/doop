@@ -396,8 +396,7 @@ async function launch(checkout: string, name: string, values: UpValues): Promise
   /* the downloads `bun run dev` and `bun run build` make first (git-ignored, in public/): without them the
      extension and CLI links serve the app's page */
   console.log(`building the downloads…`)
-  for (const script of ['build:claude-extension', 'build:storybook-cli', 'build:cli'])
-    execFileSync('bun', ['run', script], { cwd: checkout, stdio: 'pipe' })
+  execFileSync('bun', ['run', 'build:downloads'], { cwd: checkout, stdio: 'pipe' })
   if (values.prod) {
     console.log(`building ${checkout} for production…`)
     execFileSync(process.execPath, [vite, 'build', '--outDir', path.join(dir, 'dist'), '--emptyOutDir'], {

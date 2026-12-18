@@ -82,6 +82,33 @@ test('teardown keeps detached commits until they have a local branch, even with 
   }
 })
 
+test('the optional hooks skip a clean checkout, reject leftover downloads and propagate failures', () => {
+  const temp = mkdtempDisposableSync(join(tmpdir(), 'doop-hooks-'))
+  try {
+    const script = join(temp.path, 'scripts', 'addons-hook.mjs')
+    mkdirSync(join(temp.path, 'scripts'))
+    copyFileSync('scripts/addons-hook.mjs', script)
+    const run = (hook: string) => spawnSync(process.execPath, [script, hook], { encoding: 'utf8' })
+    expect(run('build').status).toBe(0)
+    mkdirSync(join(temp.path, 'public', 'sample-plugin'), { recursive: true })
+    expect(run('build').status).toBe(1)
+    expect(run('typecheck').status).toBe(0)
+
+    const addons = join(temp.path, 'addons')
+    mkdirSync(addons)
+    writeFileSync(
+      join(addons, 'package.json'),
+      JSON.stringify({ scripts: { 'doop:build': 'node build.mjs', 'doop:typecheck': 'node check.mjs' } }),
+    )
+    writeFileSync(join(addons, 'build.mjs'), "console.log('built the sample')")
+    writeFileSync(join(addons, 'check.mjs'), 'process.exit(7)')
+    expect(run('build').stdout).toContain('built the sample')
+    expect(run('typecheck').status).toBe(7)
+  } finally {
+    temp.remove()
+  }
+})
+
 test('only the Linux test image includes local add-ons and it keeps the other default exclusions', () => {
   const rules = (file: string) =>
     readFileSync(file, 'utf8')
