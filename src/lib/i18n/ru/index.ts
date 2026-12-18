@@ -26,6 +26,20 @@ import { components } from './components'
 import { actions } from './actions'
 import { plans } from './plans'
 import { folders } from './folders'
+import { ru as extra } from '../../../integrations/optionalMessages'
+
+const defaults = {
+  exportTitle: 'Экспорт из Doop',
+  exportPdfSource: 'Документ PDF',
+  exportPdfSourceBlurb: 'По одной векторной странице на фрейм. Текст можно выделять.',
+  exportLede: 'Выберите тип документа, а затем фреймы для экспорта.',
+  canvasExportTitle: panels.exportPdfTitle,
+  frameExportLede: panels.frameExportLede,
+  planImport: plans.freeImport,
+  planExport: plans.freeExport,
+  planRowImportTools: '',
+  planRowExportTools: '',
+}
 
 export const ru: Catalog = {
   common,
@@ -52,6 +66,7 @@ export const ru: Catalog = {
   admin,
   ui,
   components,
+  tools: { ...defaults, ...extra },
   actions,
   plans,
   folders,

@@ -63,7 +63,7 @@ export function ImportModal({
   const [discovery, setDiscovery] = useState<DiscoveredSite | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<'discovering' | 'importing' | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ReactNode | null>(null)
   /* an integration's import under review (the modal's whole view swaps) */
   const [integrationReview, setIntegrationReview] = useState<ReactNode | null>(null)
   /* a connected repo's screen manifest under review — the modal's third view */
@@ -82,17 +82,25 @@ export function ImportModal({
     return caught instanceof Error ? caught.message.replace(/^\d+\s*/, '') : fallback
   }
 
-  function normalizedUrl() {
-    const clean = url.trim()
-    return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`
-  }
+  const clean = url.trim()
+  const target = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`
+  const link = clean ? clientIntegrations.find((i) => i.importLink?.matches(target))?.importLink : undefined
 
   async function runSinglePage() {
     if (!url.trim() || busy) return
     setBusy('importing')
     setError(null)
     try {
-      const frame = await api.importPage(canvasId, normalizedUrl())
+      if (link) {
+        const result = await link.run(canvasId, target)
+        if ('created' in result) onDone(result.created, 0)
+        else {
+          setError(result.error)
+          setBusy(null)
+        }
+        return
+      }
+      const frame = await api.importPage(canvasId, target)
       posthog.capture('page_imported')
       onDone([frame.id], 0)
     } catch (e) {
@@ -103,10 +111,11 @@ export function ImportModal({
 
   async function discover() {
     if (!url.trim() || busy) return
+    if (link) return runSinglePage()
     setBusy('discovering')
     setError(null)
     try {
-      const found = await api.discoverSitePages(canvasId, normalizedUrl())
+      const found = await api.discoverSitePages(canvasId, target)
       setDiscovery(found)
       setSelected(new Set(found.pages.map((page) => page.url)))
       posthog.capture('site_pages_discovered', { page_count: found.pages.length, truncated: found.truncated })
@@ -452,8 +461,8 @@ export function ImportModal({
                   />
                 </Field>
                 <CheckboxCard
-                  checked={wholeSite}
-                  disabled={!!busy}
+                  checked={!link && wholeSite}
+                  disabled={!!busy || !!link}
                   onChange={(next) => {
                     setWholeSite(next)
                     setError(null)
@@ -468,7 +477,10 @@ export function ImportModal({
                   }
                   description={t('canvas.wholeSiteDescription')}
                 />
-                {error && <p className={errorNoteCls}>{error}</p>}
+                {busy === 'importing' && link && (
+                  <p className={cn(importNoteCls, 'text-accent-ink')}>{link.progress}</p>
+                )}
+                {error && <div className={errorNoteCls}>{error}</div>}
                 <ImportStepFooter note={t('canvas.websiteNote')} onBack={() => setSource(null)} backDisabled={!!busy}>
                   <Button
                     variant="primary"
@@ -479,9 +491,11 @@ export function ImportModal({
                       ? t('canvas.findingPages')
                       : busy === 'importing'
                         ? t('canvas.importing')
-                        : wholeSite
-                          ? t('canvas.discoverPages')
-                          : t('canvas.importPage')}
+                        : link
+                          ? t(link.action)
+                          : wholeSite
+                            ? t('canvas.discoverPages')
+                            : t('canvas.importPage')}
                   </Button>
                 </ImportStepFooter>
               </>
@@ -503,8 +517,11 @@ export function ImportModal({
                     <integration.ImportSection
                       key={integration.id}
                       canvasId={canvasId}
+                      busy={!!busy}
+                      setBusy={(pending) => setBusy(pending ? 'importing' : null)}
                       setReview={setIntegrationReview}
                       onImporting={onImporting}
+                      onDone={onDone}
                       onClose={onClose}
                       onBack={() => setSource(null)}
                     />

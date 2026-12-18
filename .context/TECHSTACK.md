@@ -1628,6 +1628,10 @@
   bounding-box units is used as it is. A text or image layer keeps the `clip-path`, `mask` and
   `filter` its stylesheet gave it, and its own opacity goes on the layer's svg alone. Tests:
   `svgPath.test.ts`, `svgImport.test.ts`, `svgImportBrowser.test.ts`.
+- Import sources register through `src/integrations/index.tsx`. An integration can offer a file
+  reader without a settings card or recognize a pasted URL. Its import section sets the shared
+  dialog's busy flag until the request finishes. Optional labels extend the `tools` catalog in
+  each locale through `src/integrations/optionalMessages.ts`.
 - Optional file formats (`src/integrations/formats.ts`) register through `scripts/register-addons.mjs`.
   Paste, drop and the import picker use the same document reader and placement. The reader can
   recognize a file before the PDF and SVG checks because some files share their MIME types.

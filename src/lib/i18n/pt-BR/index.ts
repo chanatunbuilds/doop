@@ -26,6 +26,20 @@ import { components } from './components'
 import { actions } from './actions'
 import { plans } from './plans'
 import { folders } from './folders'
+import { ptBR as extra } from '../../../integrations/optionalMessages'
+
+const defaults = {
+  exportTitle: 'Exportar do Doop',
+  exportPdfSource: 'Documento PDF',
+  exportPdfSourceBlurb: 'Uma página vetorial por frame, o texto continua selecionável.',
+  exportLede: 'Escolha um tipo de documento e selecione os frames para exportar.',
+  canvasExportTitle: panels.exportPdfTitle,
+  frameExportLede: panels.frameExportLede,
+  planImport: plans.freeImport,
+  planExport: plans.freeExport,
+  planRowImportTools: '',
+  planRowExportTools: '',
+}
 
 export const ptBR: Catalog = {
   common,
@@ -52,6 +66,7 @@ export const ptBR: Catalog = {
   admin,
   ui,
   components,
+  tools: { ...defaults, ...extra },
   actions,
   plans,
   folders,

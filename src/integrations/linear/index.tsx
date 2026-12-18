@@ -216,7 +216,7 @@ function LinearSettingsCard({ status, busy, setBusy, setStatus, requestDisconnec
   )
 }
 
-export const linearIntegration: ClientIntegration = {
+export const linearIntegration = {
   id: 'linear',
   name: 'Linear',
   Tile: LinearTile,
@@ -224,4 +224,4 @@ export const linearIntegration: ClientIntegration = {
   isConnected: (status) => statusOf(status).connected,
   disconnect: () => req<IntegrationsStatus>('/api/integrations/linear', { method: 'DELETE' }),
   disconnectCopy: 'automations.linearDisconnectCopy',
-}
+} satisfies ClientIntegration

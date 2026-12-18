@@ -25,6 +25,20 @@ import { components } from './components'
 import { actions } from './actions'
 import { plans } from './plans'
 import { folders } from './folders'
+import { en as extra } from '../../../integrations/optionalMessages'
+
+const defaults = {
+  exportTitle: 'Export from Doop',
+  exportPdfSource: 'PDF document',
+  exportPdfSourceBlurb: 'One vector page per frame, text stays selectable.',
+  exportLede: 'Choose a document type, then select the frames to export.',
+  canvasExportTitle: panels.exportPdfTitle,
+  frameExportLede: panels.frameExportLede,
+  planImport: plans.freeImport,
+  planExport: plans.freeExport,
+  planRowImportTools: '',
+  planRowExportTools: '',
+}
 
 /** The source catalog, one namespace per area of the app. */
 export const en = {
@@ -52,6 +66,7 @@ export const en = {
   admin,
   ui,
   components,
+  tools: { ...defaults, ...extra },
   actions,
   plans,
   folders,

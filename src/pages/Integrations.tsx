@@ -22,7 +22,7 @@ type Disconnectable = { name: string; copy: string; disconnect: () => Promise<In
 /** The OAuth round-trips land back here with their outcome in the query. */
 function readNotice(): { tone: 'error' | 'success'; text: string } | null {
   const q = new URLSearchParams(location.search)
-  const providers = [{ id: 'meta', name: 'Meta' }, ...clientIntegrations]
+  const providers = [{ id: 'meta', name: 'Meta' }, ...clientIntegrations.filter((i) => i.SettingsCard)]
   for (const p of providers) {
     const error = q.get(`${p.id}Error`)
     if (error) return { tone: 'error', text: error }
@@ -130,26 +130,29 @@ export function Integrations() {
               </>
             ) : (
               <>
-                {clientIntegrations.map((integration) => (
-                  <integration.SettingsCard
-                    key={integration.id}
-                    status={status}
-                    busy={busy}
-                    setBusy={setBusy}
-                    setStatus={setStatus}
-                    showToast={showToast}
-                    requestDisconnect={() =>
-                      requestDisconnect(
-                        {
-                          name: integration.name,
-                          copy: t(integration.disconnectCopy),
-                          disconnect: integration.disconnect,
-                        },
-                        integration.id,
-                      )
-                    }
-                  />
-                ))}
+                {clientIntegrations.map(
+                  (integration) =>
+                    integration.SettingsCard && (
+                      <integration.SettingsCard
+                        key={integration.id}
+                        status={status}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setStatus={setStatus}
+                        showToast={showToast}
+                        requestDisconnect={() =>
+                          requestDisconnect(
+                            {
+                              name: integration.name,
+                              copy: t(integration.disconnectCopy),
+                              disconnect: integration.disconnect,
+                            },
+                            integration.id,
+                          )
+                        }
+                      />
+                    ),
+                )}
 
                 <IntegrationCard
                   tile={<MetaTile size={36} />}
