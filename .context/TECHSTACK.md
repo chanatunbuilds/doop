@@ -1628,6 +1628,10 @@
   bounding-box units is used as it is. A text or image layer keeps the `clip-path`, `mask` and
   `filter` its stylesheet gave it, and its own opacity goes on the layer's svg alone. Tests:
   `svgPath.test.ts`, `svgImport.test.ts`, `svgImportBrowser.test.ts`.
+- Optional file formats (`src/integrations/formats.ts`) register through `scripts/register-addons.mjs`.
+  Paste, drop and the import picker use the same document reader and placement. The reader can
+  recognize a file before the PDF and SVG checks because some files share their MIME types.
+  Mixed drops report each distinct document error and count only successful PDF pages for PDF imports.
 - PDF import (`src/lib/pdfImport.ts`, `src/lib/sfnt.ts`, proof of concept): a PDF dropped or pasted
   on the canvas lands as one frame per page at the page's printed size (points × 96/72). MuPDF's
   WebAssembly build (`mupdf`, AGPL, a lazy 10 MB chunk excluded from Vite's pre-bundling so it finds
