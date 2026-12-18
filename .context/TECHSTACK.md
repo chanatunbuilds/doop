@@ -912,7 +912,7 @@
   stays `team`: Stripe metadata, the workspaces table and `/api/me` carry it); plan copy lives in the
   `plans` catalog. Pro still lives in a workspace,
   and its perks follow the person (a member of a live paid workspace, `planFor`) or the canvas (in
-  one): uploads to 100 MB instead of 5 (`uploadCap`, applied to browser uploads, the `/u/` ticket and
+  one): uploads to 100 MB instead of 25 (`uploadCap`, applied to browser uploads, the `/u/` ticket and
   MCP `upload_asset`; imports and generated images keep `MAX_ASSET_BYTES`), and font libraries past
   `FREE_FONT_FAMILIES` (2; a new family over it is a 402 `{ upgrade: 'fonts' }`, more faces of a family
   already there always pass). Billing off, nothing is limited. `/api/me` carries `billing`; with it on
@@ -927,7 +927,9 @@
   `noteNameAfterCheckout`). Seats are a minimum (`workspaces.seats_bought`, migration 0059): the owner
   picks them at checkout (`SeatStepper`) or on the billing pane (`PUT /api/workspaces/:id/billing/seats`),
   and Stripe bills `billedSeats` = the larger of seats bought and members, so invites fill bought seats
-  first. "Team API keys for CLI and CI" is listed as Soon: not built. Tests: `planLimits.test.ts`,
+  first. Checkout collects a billing address and an optional business tax ID. It updates the
+  customer name and address for later invoices (`billingCheckout.test.ts`).
+  "Team API keys for CLI and CI" is listed as Soon: not built. Tests: `planLimits.server.test.ts`,
   `upgradeModal.test.tsx`.
 - Outside a canvas room, `GET /api/me/events` (`server/userEvents.ts`, Server-Sent Events, one
   stream per tab) pings a user's open pages with `{ type: 'canvases' }` when a canvas or workspace
