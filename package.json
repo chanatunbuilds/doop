@@ -20,6 +20,7 @@
     "test": "vitest run",
     "test:linux": "sh scripts/test-linux.sh",
     "test:clean": "node scripts/clean-test-leftovers.ts",
+    "agent-eval": "node scripts/agent-eval/index.ts",
     "bench": "node scripts/bench/index.ts",
     "bench:canvas": "node scripts/bench-canvas/index.ts",
     "local": "node scripts/local/index.ts",
