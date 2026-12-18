@@ -96,6 +96,8 @@ export interface ServerExtension {
   webhookRouter?(): express.Router
   /** Start durable background work after boot hydration. */
   startWorker?(): void
+  /** Notify an extension after signup. A notification failure cannot undo the account. */
+  onAccountCreated?(user: { id: string; name: string; email: string }, canvasActors: boolean): void | Promise<void>
   /** merged into GET /api/integrations under `id` */
   connectionStatus?(userId: string): Promise<unknown>
   /** the OAuth round trip; the core mounts /start, /callback, /complete */

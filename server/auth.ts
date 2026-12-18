@@ -682,7 +682,7 @@ function buildAuth() {
             assertSignupDomainAllowed(user.email)
           },
           after: async (user) => {
-            await joinCanvasActors(user.id)
+            const canvasActors = await joinCanvasActors(user.id)
             const first = (user.name || 'Your').split(/\s+/)[0]
             /* the rest of sign-up goes on when its row could not be stored: they start with none */
             const canvas = await store
@@ -705,6 +705,16 @@ function buildAuth() {
                waits for a proven address the same way; a provider sign-up
                (SSO, Google) arrives verified and joins at once */
             if (!mailerConfigured || user.emailVerified) await joinDefaultWorkspace(user.id, defaultWorkspaceId())
+            /* The webhook integrations import auth.ts while registering their routes. */
+            const { extensions } = await import('./extensions.ts')
+            const { id, name, email } = user
+            for (const extension of extensions) {
+              if (!extension.onAccountCreated) continue
+              // A slow notification must not delay signup or the other extensions.
+              void Promise.resolve()
+                .then(() => extension.onAccountCreated?.({ id, name, email }, canvasActors))
+                .catch((error: unknown) => console.error(`[auth] ${extension.id} account notification failed`, error))
+            }
           },
         },
       },
