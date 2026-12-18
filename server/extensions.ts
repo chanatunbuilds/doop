@@ -3,7 +3,7 @@ import type { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import type { CanvasRole } from '../shared/canvasRole.ts'
-import type { PullStep, SlackStep, LinearStep } from '../shared/automations.ts'
+import type { PullStep, SlackStep, LinearStep, WatchTrigger } from '../shared/automations.ts'
 import { linearExtension } from './linear/extension.ts'
 import { posthogExtension } from './posthog/extension.ts'
 import { slackExtension } from './slack/extension.ts'
@@ -19,6 +19,22 @@ import { storybookExtension } from './storybook/extension.ts'
  * delete its folder, delete its line in `extensions`, and let the compiler
  * point at anything left — there should be nothing.
  */
+
+/** What a pull step lands besides its summary line: a `brief` every later
+ *  agent step reads whole, and a `url` listed among the run's results. */
+export interface AutomationPullResult {
+  summary: string
+  brief?: string
+  url?: string
+}
+
+/** One reading of a watch trigger: whether it crossed its line, the one
+ *  line the run summary opens with, and the full reading for agent steps. */
+export interface AutomationWatchReading {
+  fired: boolean
+  summary: string
+  brief?: string
+}
 
 /** What an extension's tool answers — the SDK accepts exactly this. */
 export interface McpToolResult {
@@ -110,11 +126,17 @@ export interface ServerExtension {
   /** bullet lines for the agent guide (get_guide) describing the tools */
   mcpGuideLines?: string[]
   /** run this integration's automation pull step; resolves to the run
-   *  summary line ("3 new frames (9 already here)") */
+   *  summary line ("3 new frames (9 already here)"), or to a result that
+   *  also carries a brief for later agent steps */
   runAutomationPull?(
     step: Extract<PullStep, { provider: string }>,
     ctx: { ownerId: string; actor: Actor },
-  ): Promise<string>
+  ): Promise<string | AutomationPullResult>
+  /** read this integration's watch trigger once (`trigger.type` is the
+   *  extension's id); the scheduler asks every `POSTHOG_WATCH_INTERVAL_MS`
+   *  and starts a run when the reading fired. Throws `AutomationPullError`
+   *  when the owner can fix it with one click. */
+  evaluateAutomationWatch?(trigger: WatchTrigger, ctx: { ownerId: string }): Promise<AutomationWatchReading>
   runAutomationAction?(
     step: SlackStep | LinearStep,
     ctx: { ownerId: string; context: string },

@@ -1,4 +1,5 @@
 import express from 'express'
+import { evaluatePostHogWatch, runPostHogPull } from './automation.ts'
 import { z } from 'zod'
 import { importedPageSource } from '../../shared/importSource.ts'
 import type { McpToolResult, ServerExtension } from '../extensions.ts'
@@ -133,7 +134,15 @@ export const posthogExtension: ServerExtension = {
       (input) => read((connection) => pageInsights(connection, input)),
     )
   },
+  runAutomationPull: (step, ctx) => {
+    if (step.provider !== 'posthog') throw new Error('not a posthog pull')
+    return runPostHogPull(step, ctx)
+  },
+  evaluateAutomationWatch: (trigger, ctx) => {
+    if (trigger.type !== 'posthog') throw new Error('not a posthog watch')
+    return evaluatePostHogWatch(trigger, ctx)
+  },
   mcpGuideLines: [
-    '- PostHog: with your human’s PostHog connected, get_page_insights reads how visitors really use a live page (bounce, scroll depth, top/rage/dead clicks, next pages, recordings worth watching) and list_posthog_pages finds the URLs it has data for. For a redesign of a live page: import_webpage it, read its insights, then design variants aimed at what the data shows and name the finding each change answers.',
+    '- PostHog: with your human’s PostHog connected, get_page_insights reads how visitors really use a live page (bounce, scroll depth, top/rage/dead clicks, next pages, recordings worth watching) and list_posthog_pages finds the URLs it has data for. For a redesign of a live page: import_webpage it, read its insights, then design variants aimed at what the data shows and name the finding each change answers. People can paint the same click heatmap over the imported frame from its right-click menu.',
   ],
 }

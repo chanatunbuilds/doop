@@ -6,7 +6,8 @@ import { Dot } from './ui/dot'
 import { CheckIcon, ClockIcon } from './ui/icons'
 import { cn } from '@/lib/utils'
 import { clientIntegrations } from '../integrations'
-import type { AutomationExample, Schedule } from '../../shared/automations'
+import type { AutomationExample, AutomationTrigger, Schedule } from '../../shared/automations'
+import type { PostHogMetric } from '../../shared/posthogAutomation'
 import { getLocale, useT, type PlainMessageKey, type Translate } from '@/lib/i18n'
 
 /**
@@ -75,19 +76,27 @@ export function StepChain({
   joined = true,
   className,
   approval = false,
+  watch,
 }: {
   steps: MarkStep[]
   size?: number
   joined?: boolean
   className?: string
   approval?: boolean
+  /** the integration whose reading starts it (a watch trigger), by id */
+  watch?: string
 }) {
   const marks: React.ReactNode[] = [
-    approval ? <ApprovalTile key="approval" size={size} /> : <ClockTile key="clock" size={size} />,
+    approval ? (
+      <ApprovalTile key="approval" size={size} />
+    ) : watch ? (
+      <PullMark key="watch" provider={watch} size={size} />
+    ) : (
+      <ClockTile key="clock" size={size} />
+    ),
   ]
   steps.forEach((s, i) => {
-    if (s.type === 'pull')
-      marks.push(<PullMark key={`p${i}`} provider={s.provider} size={size} className="border border-line bg-surface" />)
+    if (s.type === 'pull') marks.push(<PullMark key={`p${i}`} provider={s.provider} size={size} />)
     else if (s.type === 'slack' || s.type === 'linear')
       marks.push(<PullMark key={`d${i}`} provider={s.type} size={size} />)
     else if (s.type === 'agent')
@@ -200,6 +209,27 @@ const INCOMPLETE_LABEL: Record<string, PlainMessageKey> = {
   'Write a Slack message': 'automations.incompleteSlackMessage',
   'Choose a Linear team': 'automations.incompleteLinearTeam',
   'Write a Linear ticket title': 'automations.incompleteLinearTitle',
+  'Enter the page to watch': 'automations.incompleteWatchPage',
+  'Enter the page to read in PostHog': 'automations.incompletePosthogPage',
+  'That doesn’t look like a page address': 'automations.incompletePageAddress',
+}
+
+const METRIC_LABEL: Record<PostHogMetric, PlainMessageKey> = {
+  bounce: 'automations.metricBounce',
+  exit: 'automations.metricExit',
+  unread: 'automations.metricUnread',
+  rage: 'automations.metricRage',
+  dead: 'automations.metricDead',
+}
+
+export function metricLabel(t: Translate, metric: PostHogMetric): string {
+  return t(METRIC_LABEL[metric])
+}
+
+/** The watching integration's id when the trigger is a watch, else undefined. */
+export function watchOf(trigger: AutomationTrigger | AutomationExample['trigger']): string | undefined {
+  const type = typeof trigger === 'string' ? trigger : trigger?.type
+  return type && type !== 'schedule' && type !== 'approval' ? type : undefined
 }
 
 export function incompleteText(t: Translate, reason: string): string {
@@ -233,6 +263,11 @@ const EXAMPLE_LABEL: Record<string, { name: PlainMessageKey; blurb: PlainMessage
     name: 'automations.exampleNightlyPolishName',
     blurb: 'automations.exampleNightlyPolishBlurb',
   },
+  'posthog-frustration': {
+    name: 'automations.examplePosthogFrustrationName',
+    blurb: 'automations.examplePosthogFrustrationBlurb',
+  },
+  'posthog-weekly': { name: 'automations.examplePosthogWeeklyName', blurb: 'automations.examplePosthogWeeklyBlurb' },
 }
 
 export function exampleName(t: Translate, example: AutomationExample): string {

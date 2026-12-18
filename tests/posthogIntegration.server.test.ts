@@ -186,6 +186,56 @@ describe('PostHog heatmap on a frame', () => {
   })
 })
 
+describe('PostHog automations over the API', () => {
+  it('runs a watch by hand with the current reading, even below the line', async () => {
+    const created = await owner.post('/api/automations', {
+      name: 'Bounce watch',
+      trigger: { type: 'posthog', url: 'https://shop.example/', metric: 'bounce', threshold: 90, days: 7 },
+      steps: [{ type: 'pull', provider: 'posthog', url: 'https://shop.example/', canvasId }],
+    })
+    expect(created.status).toBe(200)
+    const automation = await created.json()
+    expect(automation.nextRunAt).toBeGreaterThan(Date.now())
+    const run = await (await owner.post(`/api/automations/${automation.id}/run`, {})).json()
+    expect(run.status).toBe('ok')
+    expect(run.summary).toContain('PostHog: bounce rate on https://shop.example/ is 42% over 7 days (not above 90%)')
+    expect(run.summary).toContain('bounce 42%')
+    expect(run.summary).not.toContain('imported')
+    /* the frame imported from this page (with a tracking query) was already here: nothing was added */
+    const frames = (await (await owner.get(`/api/canvases/${canvasId}`)).json()) as { frames: unknown[] }
+    expect(frames.frames).toHaveLength(2)
+  })
+
+  it('refuses to run a watch that has no page yet', async () => {
+    const automation = await (
+      await owner.post('/api/automations', {
+        name: 'Bounce watch',
+        trigger: { type: 'posthog', url: '', metric: 'bounce', threshold: 50, days: 7 },
+        steps: [{ type: 'agent', title: 'Fix', prompt: 'Fix it', roles: ['doop'], canvasId }],
+      })
+    ).json()
+    expect(automation.nextRunAt).toBeNull()
+    expect((await owner.post(`/api/automations/${automation.id}/run`, {})).status).toBe(400)
+  })
+
+  it('answers a run by someone without PostHog with the reconnect it needs', async () => {
+    const automation = await (
+      await viewer.post('/api/automations', {
+        name: 'Bounce watch',
+        trigger: { type: 'posthog', url: 'https://shop.example/', metric: 'bounce', threshold: 50, days: 7 },
+        steps: [],
+      })
+    ).json()
+    const viewerCanvas = await (await viewer.post('/api/canvases', { name: 'Mine' })).json()
+    await viewer.patch(`/api/automations/${automation.id}`, {
+      steps: [{ type: 'agent', title: 'Fix', prompt: 'Fix it', roles: ['doop'], canvasId: viewerCanvas.id }],
+    })
+    const res = await viewer.post(`/api/automations/${automation.id}/run`, {})
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'PostHog is not connected', failure: 'reconnect' })
+  })
+})
+
 describe('PostHog disconnect', () => {
   it('forgets the key', async () => {
     const res = await owner.delete('/api/integrations/posthog')
