@@ -921,7 +921,7 @@ doop login                             # approve in the browser; in CI set DOOP_
 doop link --create "Onboarding v2"     # or an existing canvas: its id, name or URL
 doop pull                              # frames -> designs/*.html
 doop push                              # changed files -> the canvas, live
-doop screenshot designs/hero.html      # prints the path of a PNG
+doop screenshot designs/hero.html      # prints the path to the frame JPEG
 doop wait                              # blocks until a person leaves feedback
 ```
 
@@ -1015,7 +1015,7 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `delete_frame`           | Remove a frame                                                                                                      |
 | `list_frame_versions`    | Earlier states of a frame, newest first, with author and time                                                       |
 | `restore_frame_version`  | Put a frame back to an earlier state; the replaced design is kept as a version                                      |
-| `get_frame_screenshot`   | Render the frame headlessly and return a PNG — lets agents _see_ and iterate on their design                        |
+| `get_frame_screenshot`   | Render the frame as a JPEG so the agent can inspect it and refine the design                                        |
 | `export_frame`           | PNG/JPG URLs that re-render when the design changes, or a vector PDF                                                |
 | **Prototypes**           |                                                                                                                     |
 | `get_prototype`          | Each page's flow start and every interaction (trigger, action, target), flagging links to missing frames            |
