@@ -60,10 +60,11 @@ sequenceDiagram
 ```
 
 Most tool calls run in one transaction. If a call exceeds its work budget, the transaction rolls back.
-Some tools commit each item separately. `update_library_everywhere` commits per canvas, `import_component`
-from a non-library canvas per component, `create_components` per entry and multi-frame website imports per
-frame. After a failure, check which items landed before retrying. Each committed change uses the same write
-path as a browser edit, including on canvases kept in a canvas actor.
+A canvas actor commits each command as a whole. Inside `create_components`, a refused entry can be
+skipped while the rest go ahead. Running out of work budget rejects the whole batch. On locally stored
+canvases, `import_component` from a non-library canvas can keep completed components if a later one
+fails. `update_library_everywhere` commits per canvas and multi-frame website imports commit per frame.
+After a failure, check which items landed before retrying.
 
 `create_component` creates a main from markup or an existing element. Other copies remain plain markup
 until you replace them explicitly.
