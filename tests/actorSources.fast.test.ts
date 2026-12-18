@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -60,6 +62,22 @@ describe('the third-party code in the actor’s bundle, as a lockfile resolves i
       'retry@0.13.1',
       'types@1.0.0',
     ])
+  })
+
+  it('resolves a saved graph without installing the checkout', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doop-actor-lock-'))
+    try {
+      copyFileSync('scripts/actor-sources.mjs', join(dir, 'actor-sources.mjs'))
+      writeFileSync(join(dir, 'bun.lock'), lock(base))
+      writeFileSync(join(dir, 'graph.json'), JSON.stringify(graph))
+      const output = execFileSync(process.execPath, ['actor-sources.mjs', 'lock', 'bun.lock', 'graph.json'], {
+        cwd: dir,
+        encoding: 'utf8',
+      })
+      expect(output.trim().split(/\r?\n/)).toEqual(resolveBundled(lock(base), graph))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('ignores every other entry of the lockfile', () => {

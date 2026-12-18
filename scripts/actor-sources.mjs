@@ -2,7 +2,6 @@ import { existsSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseSync } from 'oxc-parser'
 
 /**
  * List the canvas actor's source files and runtime dependencies for a standalone build.
@@ -76,7 +75,7 @@ function namedModule(node) {
 /** Every module specifier a source file names, in the order written, after the declaration
  *  files it asks for by `/// <reference path="…" />`: those are comments to a parser, and the
  *  deploy's type check needs them staged like any import. */
-function importedBy(file, source) {
+function importedBy(file, source, parseSync) {
   const { program, errors } = parseSync(file, source)
   const fatal = errors.find((error) => error.severity === 'Error')
   if (fatal) throw new Error(`${path.relative(root, file)} does not parse: ${fatal.message}`)
@@ -107,6 +106,7 @@ function importedBy(file, source) {
  * listed file by file.
  */
 export async function actorSources() {
+  const { parseSync } = await import('oxc-parser')
   const files = new Set()
   const packages = new Set()
   const pending = [path.join(root, entrypoint)]
@@ -115,7 +115,7 @@ export async function actorSources() {
     if (path.relative(root, file).startsWith('..')) throw new Error(`${file} is outside the repository`)
     files.add(file)
     if (!/\.[cm]?[jt]sx?$/.test(file)) continue
-    for (const specifier of importedBy(file, await readFile(file, 'utf8'))) {
+    for (const specifier of importedBy(file, await readFile(file, 'utf8'), parseSync)) {
       if (specifier.startsWith('node:')) continue
       if (specifier.startsWith('.')) pending.push(resolved(file, specifier))
       else packages.add(specifier.split('/', specifier.startsWith('@') ? 2 : 1).join('/'))
@@ -264,8 +264,8 @@ function resolveAll(lockText, roots, packages) {
 /* `files` and `packages` list what the actor is built from, off its imports alone.
    `bundled` prints what the bundler found, as JSON, to bundle once and ask several
    lockfiles: `lock [lockfile] [bundled.json] [--missing-differs]` resolves it in a lockfile
-   (bun.lock here, without one; bundling for itself, without the JSON). Both need the
-   project installed, unless `lock` is handed the JSON. */
+   (bun.lock here, without one; bundling for itself, without the JSON). Only `lock` with a saved
+   graph works without installing the project. */
 if (isEntry(import.meta.url)) {
   const args = process.argv.slice(2)
   const flags = args.filter((arg) => arg.startsWith('--'))
