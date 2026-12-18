@@ -89,6 +89,10 @@ export interface McpToolHelpers {
   takeImportSlot(key: string): boolean
 }
 
+export function agentConnectionEvent(): string | undefined {
+  return extensions.find((extension) => extension.agentConnectionEvent)?.agentConnectionEvent
+}
+
 export interface ServerExtension {
   /** URL segment and status key: /api/integrations/<id>/…, status[<id>] */
   id: string
@@ -104,6 +108,8 @@ export interface ServerExtension {
   connectRouter?(helpers: ConnectRouteHelpers): express.Router
   /** mounted at /api/canvases/:id/<id> (behind the session gate) */
   canvasRouter?(helpers: CanvasRouteHelpers): express.Router
+  /** Event name for installations grouping MCP and agent key connections. */
+  agentConnectionEvent?: string
   /** tools offered to every connected MCP agent */
   registerMcpTools?(server: McpServer, helpers: McpToolHelpers): void
   /** bullet lines for the agent guide (get_guide) describing the tools */
