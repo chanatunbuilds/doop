@@ -2,8 +2,20 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { viteBuild } from '../scripts/bench-canvas/builds.ts'
+import { serverCommand } from './harness.ts'
+
+vi.mock('../server/optionalEnv.ts', () => ({ optionalLocalSettings: ['SAMPLE_SERVICE_KEY'] }))
+
+test('test and benchmark servers blank optional service settings inherited from the shell', () => {
+  const shell = { SAMPLE_SERVICE_KEY: 'synthetic' }
+  const testServer = serverCommand()
+  const bench = serverCommand('cache', 'reference')
+  expect({ ...shell, ...testServer.env }).toEqual({ SAMPLE_SERVICE_KEY: '' })
+  expect({ ...shell, ...bench.env }).toEqual({ SAMPLE_SERVICE_KEY: '', NODE_COMPILE_CACHE: 'cache' })
+  expect(bench.args).toEqual([join('reference', 'server', 'index.ts')])
+})
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(

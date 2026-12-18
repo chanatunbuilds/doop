@@ -6,7 +6,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { freePort } from '../../tests/harness.ts'
+import { freePort, serverCommand } from '../../tests/harness.ts'
 
 export const ROOT = path.join(import.meta.dirname, '..', '..')
 export const WORK_DIR = privateDir(path.join(tmpdir(), 'doop-bench-canvas'))
@@ -113,15 +113,16 @@ export async function serve(build: Build, seedData: string, name: string): Promi
   symlinkSync(build.dist, path.join(runDir, 'dist'), 'junction')
   const port = await freePort()
   const base = `http://localhost:${port}`
-  const proc: ChildProcess = spawn(process.execPath, [path.join(build.checkout, 'server', 'index.ts')], {
+  const start = serverCommand(path.join(WORK_DIR, 'compile-cache'), build.checkout)
+  const proc: ChildProcess = spawn(start.command, start.args, {
     cwd: runDir,
     env: {
       ...process.env,
+      ...start.env,
       NODE_ENV: 'production',
       PORT: String(port),
       BETTER_AUTH_URL: base,
       BETTER_AUTH_SECRET: 'doop-bench-canvas-secret-not-for-production',
-      NODE_COMPILE_CACHE: path.join(WORK_DIR, 'compile-cache'),
       DATABASE_URL: '',
       DURABLE_ACTORS_CONTROL_PLANE_URL: '',
       POSTHOG_KEY: '',

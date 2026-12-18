@@ -7,6 +7,7 @@ import path from 'node:path'
 import { expect, inject } from 'vitest'
 import WebSocket from 'ws'
 import { withDefaultHeaders } from '../server/defaultHeaders.ts'
+import { optionalLocalSettings } from '../server/optionalEnv.ts'
 
 /**
  * Shared rig for the integration tests: a REAL server, spawned as a child
@@ -129,11 +130,18 @@ export function runTemplate(): { templateDir: string; compileCache: string } {
  *  run's compile cache sparing every boot after the first the reparse. Never the tsx CLI: it ran
  *  the server as its child and SIGKILLed it unless it acknowledged a relayed SIGTERM within
  *  30 ms, so a server busy on a loaded runner died mid-flush of its debounced writes */
-export function serverCommand(compileCache?: string): { command: string; args: string[]; env: Record<string, string> } {
+export function serverCommand(
+  compileCache?: string,
+  checkout = ROOT,
+): { command: string; args: string[]; env: Record<string, string> } {
+  // The shared pool and benchmark also boot servers outside Vitest workers.
+  // Clear optional services here, before applying a test's explicit settings.
+  const env = Object.fromEntries(optionalLocalSettings.map((key) => [key, '']))
+  if (compileCache) env.NODE_COMPILE_CACHE = compileCache
   return {
     command: process.execPath,
-    args: [path.join(ROOT, 'server', 'index.ts')],
-    env: compileCache ? { NODE_COMPILE_CACHE: compileCache } : {},
+    args: [path.join(checkout, 'server', 'index.ts')],
+    env,
   }
 }
 
