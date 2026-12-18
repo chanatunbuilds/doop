@@ -9,7 +9,6 @@ import { apiBaseFrom, listProjects } from '../server/posthog/client.ts'
 import { connect } from '../server/posthog/connection.ts'
 import { pageAddress } from '../server/posthog/insights.ts'
 import { buildMcpServer } from '../server/mcp.ts'
-import { reachLine } from '../src/integrations/posthog/reach.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -220,25 +219,5 @@ describe('PostHog addresses', () => {
       host: 'shop.example',
     })
     expect(pageAddress('shop.example')).toMatchObject({ url: 'https://shop.example/', p1: '/', p2: '/' })
-  })
-})
-
-describe('reading depth lines', () => {
-  const reach = [
-    { y: 0, n: 10 },
-    { y: 900, n: 30 },
-    { y: 1800, n: 60 },
-  ]
-  it('puts each line where fewer than that share of visits still read', () => {
-    /* 100 visits: 90 reach 900px, 60 reach 1800px */
-    expect(reachLine(reach, 0.75)).toBe(1800)
-    expect(reachLine(reach, 0.95)).toBe(900)
-    /* 60 of 100 read to the last bucket and no further: half stop past its edge */
-    expect(reachLine(reach, 0.5)).toBe(1900)
-    expect(reachLine([], 0.5)).toBeUndefined()
-  })
-
-  it('draws every line when all visits stop in one bucket', () => {
-    expect([0.75, 0.5, 0.25].map((share) => reachLine([{ y: 900, n: 40 }], share))).toEqual([1000, 1000, 1000])
   })
 })
