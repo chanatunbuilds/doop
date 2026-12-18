@@ -15,9 +15,11 @@ export async function mcp<T = Record<string, unknown>>(
   key: string,
   name: string,
   args: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const res = await fetch(`${base}/mcp`, {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
@@ -142,12 +144,18 @@ const FRAMES = [
 ]
 
 /** A new canvas holding the seed; its id. */
-export async function seedCanvas(base: string, key: string, name: string): Promise<string> {
-  const canvas = await mcp<{ id: string }>(base, key, 'create_canvas', { name, agent_name: SEED_AGENT })
-  await mcp(base, key, 'create_components', { canvas_id: canvas.id, components: COMPONENTS, agent_name: SEED_AGENT })
+export async function seedCanvas(base: string, key: string, name: string, signal: AbortSignal): Promise<string> {
+  const canvas = await mcp<{ id: string }>(base, key, 'create_canvas', { name, agent_name: SEED_AGENT }, signal)
+  await mcp(
+    base,
+    key,
+    'create_components',
+    { canvas_id: canvas.id, components: COMPONENTS, agent_name: SEED_AGENT },
+    signal,
+  )
   let x = 0
   for (const frame of FRAMES) {
-    await mcp(base, key, 'create_frame', { canvas_id: canvas.id, ...frame, x, y: 0, agent_name: SEED_AGENT })
+    await mcp(base, key, 'create_frame', { canvas_id: canvas.id, ...frame, x, y: 0, agent_name: SEED_AGENT }, signal)
     x += frame.width + 120
   }
   return canvas.id
@@ -189,14 +197,31 @@ export interface CanvasState {
 }
 
 /** Every screen of the canvas (the Components page's mains left out) in both forms, and every live component. */
-export async function readCanvas(base: string, key: string, canvasId: string): Promise<CanvasState> {
+export async function readCanvas(
+  base: string,
+  key: string,
+  canvasId: string,
+  signal: AbortSignal,
+): Promise<CanvasState> {
   type Listed = { id: string; name: string; x: number; y: number; width: number; height: number }
-  const canvas = await mcp<{ frames: (Listed & { rotation?: number; hidden?: boolean })[] }>(base, key, 'get_canvas', {
-    canvas_id: canvasId,
-  })
-  const list = await mcp<{ components: { id: string; name: string }[] }>(base, key, 'list_components', {
-    canvas_id: canvasId,
-  })
+  const canvas = await mcp<{ frames: (Listed & { rotation?: number; hidden?: boolean })[] }>(
+    base,
+    key,
+    'get_canvas',
+    {
+      canvas_id: canvasId,
+    },
+    signal,
+  )
+  const list = await mcp<{ components: { id: string; name: string }[] }>(
+    base,
+    key,
+    'list_components',
+    {
+      canvas_id: canvasId,
+    },
+    signal,
+  )
   const components: ComponentState[] = []
   for (const entry of list.components) {
     const detail = await mcp<{ rev: number; main_frame_id?: string | null; template: string; css?: string }>(
@@ -204,6 +229,7 @@ export async function readCanvas(base: string, key: string, canvasId: string): P
       key,
       'get_component',
       { canvas_id: canvasId, component: entry.id },
+      signal,
     )
     components.push({
       id: entry.id,
@@ -217,8 +243,8 @@ export async function readCanvas(base: string, key: string, canvasId: string): P
   const frames: FrameState[] = []
   for (const { id, name, x, y, width, height, rotation, hidden } of canvas.frames) {
     if (mains.has(id)) continue
-    const short = await mcp<{ html: string; instances?: Instance[] }>(base, key, 'get_frame', { frame_id: id })
-    const full = await mcp<{ html: string }>(base, key, 'get_frame', { frame_id: id, expand_components: true })
+    const short = await mcp<{ html: string; instances?: Instance[] }>(base, key, 'get_frame', { frame_id: id }, signal)
+    const full = await mcp<{ html: string }>(base, key, 'get_frame', { frame_id: id, expand_components: true }, signal)
     const box = JSON.stringify({ x, y, width, height, rotation, hidden })
     frames.push({ id, name, html: short.html, composed: full.html, instances: short.instances ?? [], box })
   }

@@ -63,6 +63,24 @@ if (!Number.isSafeInteger(repeat) || repeat < 1)
 
 // Register cleanup as each resource becomes available. All callbacks still run if one fails.
 await using cleanup = new AsyncDisposableStack()
+// A signal would otherwise exit Node without running the stack, leaving detached workers behind.
+const controller = new AbortController()
+const { signal } = controller
+for (const [name, code] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+  ['SIGHUP', 129],
+] as const) {
+  const interrupt = () => {
+    if (signal.aborted) return
+    process.exitCode = code
+    controller.abort()
+  }
+  process.on(name, interrupt)
+  cleanup.defer(() => {
+    process.off(name, interrupt)
+  })
+}
 const appDir = path.join(homedir(), '.doop-local', APP)
 if (existsSync(appDir)) throw new Error(`The app ${APP} already exists`)
 const local = path.join(import.meta.dirname, '..', 'local', 'index.ts')
@@ -81,9 +99,10 @@ const base = `http://127.0.0.1:${app.apiPort}`
 /** A REST client signed in as the app's default account, with the app's own URL as the Origin auth checks. */
 async function signIn(): Promise<RunContext['api']> {
   let cookie = ''
-  const call = async (method: string, apiPath: string, body?: unknown) => {
+  const call = async (method: string, apiPath: string, body?: unknown, requestSignal = signal) => {
     const res = await fetch(base + apiPath, {
       method,
+      signal: requestSignal,
       headers: { 'content-type': 'application/json', origin: app.url, cookie },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -112,12 +131,13 @@ interface Result {
 const api = await signIn()
 const key = await api<{ id: string; secret: string }>('POST', '/api/agent-keys', { name: 'agent eval' })
 cleanup.defer(async () => {
-  await api('DELETE', `/api/agent-keys/${key.id}`)
+  await api('DELETE', `/api/agent-keys/${key.id}`, undefined, AbortSignal.timeout(10_000))
 })
 const proxy = await startProxy(base, key.secret)
 cleanup.defer(() => proxy.close())
 /* the server's headless Chrome, for the checks that ask what a screen shows (look.ts) */
-const browser = await launchBrowser()
+// Puppeteer's own Ctrl+C handler exits immediately, before our cleanup can run.
+const browser = await launchBrowser(undefined, undefined, { handleSignals: false })
 cleanup.defer(() => browser.close())
 const look = lookIn(() => browser.newPage())
 const out = path.join(RUNS, new Date().toISOString().replace(/[:.]/g, '-'))
@@ -128,19 +148,20 @@ async function run(task: Task, agent: Agent, n: number): Promise<Result> {
   const name = `${task.id}-${agent.id}-${n}`
   const dir = path.join(out, name)
   mkdirSync(dir, { recursive: true })
-  const canvasId = await seedCanvas(base, key.secret, `${task.id} · ${agent.label} · ${n}`)
-  const before = await readCanvas(base, key.secret, canvasId)
+  const canvasId = await seedCanvas(base, key.secret, `${task.id} · ${agent.label} · ${n}`, signal)
+  const before = await readCanvas(base, key.secret, canvasId, signal)
   const prompt = `My Doop canvas: ${app.url}/c/${canvasId}\n\n${task.prompt}`
   const started = performance.now()
   const output = await agent
-    .run({ prompt, canvasId, mcp: proxy.url(name), key: key.secret, api, dir })
+    .run({ prompt, canvasId, mcp: proxy.url(name), key: key.secret, api, dir, signal })
     .catch((error: unknown) => ({ ok: false, failure: String(error), costUsd: undefined }))
+  signal.throwIfAborted()
   const ms = performance.now() - started
   const calls = proxy.calls(name)
   let after: CanvasState | undefined
   let reason: string | undefined
   try {
-    after = await readCanvas(base, key.secret, canvasId)
+    after = await readCanvas(base, key.secret, canvasId, signal)
     reason = await task.check(before, after, look)
   } catch (error) {
     reason = `the check could not read the canvas: ${error instanceof Error ? error.message : String(error)}`
@@ -169,14 +190,17 @@ async function run(task: Task, agent: Agent, n: number): Promise<Result> {
 async function lane(agent: Agent): Promise<Result[]> {
   const results: Result[] = []
   for (const task of tasks)
-    for (let n = 1; n <= repeat; n++)
-      results.push(
-        await run(task, agent, n).catch((error: unknown) => {
-          const reason = `the eval failed: ${error instanceof Error ? error.message : String(error)}`
-          console.log(`not done  ${task.id}-${agent.id}-${n}: ${reason}`)
-          return { task: task.id, agent: agent.id, run: n, done: false, reason, ms: 0, counts: tally([]) }
-        }),
-      )
+    for (let n = 1; n <= repeat; n++) {
+      if (signal.aborted) return results
+      try {
+        results.push(await run(task, agent, n))
+      } catch (error) {
+        if (signal.aborted) return results
+        const reason = `the eval failed: ${error instanceof Error ? error.message : String(error)}`
+        console.log(`not done  ${task.id}-${agent.id}-${n}: ${reason}`)
+        results.push({ task: task.id, agent: agent.id, run: n, done: false, reason, ms: 0, counts: tally([]) })
+      }
+    }
   return results
 }
 
@@ -221,10 +245,12 @@ function table(results: Result[]): string {
 
 if (agents.some((agent) => agent.id === 'doop-agent'))
   cleanup.defer(async () => {
-    await api('PUT', '/api/local-agent', { enabled: false, model: 'opus' })
+    await api('PUT', '/api/local-agent', { enabled: false, model: 'opus' }, AbortSignal.timeout(10_000))
   })
 
 const results = (await Promise.all(agents.map(lane))).flat()
-const text = table(results)
-writeFileSync(path.join(out, 'table.md'), text + '\n')
-console.log(`\n${text}\n\nkept in ${out}`)
+if (!signal.aborted) {
+  const text = table(results)
+  writeFileSync(path.join(out, 'table.md'), text + '\n')
+  console.log(`\n${text}\n\nkept in ${out}`)
+}

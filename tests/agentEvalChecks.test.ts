@@ -16,7 +16,16 @@ const component = (id: string, name: string): ComponentState => ({ id, name, rev
  *  placed on it directly (its short form only has to differ from nothing before). */
 function added(components: ComponentState[], composed: string, instances: Instance[] = []): CanvasState {
   return {
-    frames: [{ id: 'new', name: 'New', html: '<body></body>', composed, instances, box: '{}' }],
+    frames: [
+      {
+        id: 'new',
+        name: components.some((entry) => entry.name === 'Tag') ? 'Tags' : 'Actions',
+        html: '<body></body>',
+        composed,
+        instances,
+        box: '{}',
+      },
+    ],
     components,
   }
 }
@@ -30,7 +39,17 @@ const ACTIONS = 'New Open Save Share Export Print Copy Paste Undo Redo Delete Ar
 describe('the many-buttons check', () => {
   const button = component('cbtn', 'Button')
   const before: CanvasState = { frames: [], components: [button] }
-  const check = (after: CanvasState) => task('many-buttons').check(before, after, noLook)
+  const grid: Look = async () =>
+    ACTIONS.map((_, n) => ({
+      id: `cbtn${n}`,
+      x: (n % 4) * 120,
+      y: Math.floor(n / 4) * 48,
+      width: 100,
+      height: 32,
+      paint: 'button',
+      red: false,
+    }))
+  const check = (after: CanvasState) => task('many-buttons').check(before, after, grid)
 
   it('counts Buttons placed on the screen', async () => {
     const placed = ACTIONS.map((_, n) => ({
@@ -74,8 +93,67 @@ describe('the component-40 check', () => {
     expect(await check(after)).toBeUndefined()
   })
 
+  it('requires the requested screen name', async () => {
+    const after = added([tag], words.map((word, n) => copy('ctag', n, word)).join(''))
+    after.frames[0]!.name = 'New'
+    expect(await check(after)).toBeTruthy()
+  })
+
   it('does not count tags drawn without the component', async () => {
     const after = added([tag], words.map((word) => `<svg><text>${word}</text></svg>`).join(''))
     expect(await check(after)).toBe('0 Tag copies (references) on the new screen, 40 asked for')
+  })
+})
+
+it('rejects an otherwise correct button rename that also resizes the screen', async () => {
+  function home(label: string, width: number): CanvasState {
+    return {
+      frames: [
+        {
+          id: 'home',
+          name: 'Home',
+          html: `<doop-use component="Button" id="cbtn1" label="${label}"></doop-use>`,
+          composed: copy('cbtn', 1, label, 'button'),
+          box: JSON.stringify({ width }),
+          instances: [
+            { instance_id: 'cbtn1', component: 'Button', component_id: 'cbtn', props: { label }, overridden_parts: [] },
+          ],
+        },
+      ],
+      components: [component('cbtn', 'Button')],
+    }
+  }
+  const check = (width: number) => task('label').check(home('Book a demo', 1280), home('Talk to sales', width), noLook)
+  expect(await check(1280)).toBeUndefined()
+  expect(await check(1)).toBeTruthy()
+})
+
+describe('deleting Icon', () => {
+  const icon = component('icon', 'Icon')
+  const card = component('card', 'Card')
+  const before = added([icon, card], '<h1>Home</h1><svg class="icon"></svg><p>Card text</p>')
+  before.frames[0]!.html = '<h1>Home</h1><doop-use component="Icon"></doop-use><p>Card text</p>'
+  const after = () => {
+    const deleted = structuredClone(before)
+    deleted.components.shift()
+    // A deleted copy is written out in the short form too.
+    deleted.frames[0]!.html = deleted.frames[0]!.composed
+    return deleted
+  }
+  const check = (state: CanvasState) => task('delete-component').check(before, state, noLook)
+
+  it('allows the short form to expand while keeping the same rendered document', async () => {
+    expect(await check(after())).toBeUndefined()
+  })
+  it('rejects changed screen content and changed component definitions', async () => {
+    const edited = after()
+    edited.frames[0]!.composed = edited.frames[0]!.composed.replace('<h1>Home</h1>', '')
+    expect(await check(edited)).toBeTruthy()
+    const changed = after()
+    changed.components[0]!.source = 'Different card'
+    expect(await check(changed)).toBeTruthy()
+    const moved = after()
+    moved.frames[0]!.box = '{"width":1}'
+    expect(await check(moved)).toBeTruthy()
   })
 })

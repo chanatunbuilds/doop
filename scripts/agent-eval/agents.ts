@@ -12,17 +12,19 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 /** What a run gets. */
 export interface RunContext {
   prompt: string
   canvasId: string
+  signal: AbortSignal
   /** the recording proxy's base for this run (proxy.ts): `${mcp}/mcp` is the app's MCP endpoint */
   mcp: string
   /** the eval account's agent key */
   key: string
   /** the eval account's signed-in REST client, for the Doop Agent's relay */
-  api<T = unknown>(method: string, apiPath: string, body?: unknown): Promise<T>
+  api<T = unknown>(method: string, apiPath: string, body?: unknown, requestSignal?: AbortSignal): Promise<T>
   /** an empty folder of the run's own: the agent's working folder and its transcript */
   dir: string
 }
@@ -47,12 +49,19 @@ const TIME_LIMIT_MS = 15 * 60_000
 
 /** Runs a command to its end or the time limit, its stdout and stderr in the run's folder; the exit code, or null
  *  when it was stopped. */
-function exec(
+export function runCommand(
   command: string,
   args: string[],
-  { dir, input, env, shell }: { dir: string; input: string; env?: NodeJS.ProcessEnv; shell?: boolean },
+  {
+    dir,
+    input,
+    env,
+    shell,
+    signal,
+  }: { dir: string; signal: AbortSignal; input: string; env?: NodeJS.ProcessEnv; shell?: boolean },
 ): Promise<{ code: number | null; stdout: string }> {
   return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
     const work = path.join(dir, 'work')
     mkdirSync(work, { recursive: true })
     /* through cmd.exe (an npm install's .cmd launcher), the command is one line, each argument quoted */
@@ -74,19 +83,39 @@ function exec(
     let stopped = false
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')))
     child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')))
-    const timer = setTimeout(() => {
+    const stop = () => {
+      if (stopped || !child.pid) return
       stopped = true
-      if (!child.pid) return
-      if (process.platform === 'win32')
-        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
-      else process.kill(-child.pid, 'SIGKILL')
-    }, TIME_LIMIT_MS)
+      if (process.platform === 'win32') {
+        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () =>
+          child.kill(),
+        )
+      } else {
+        try {
+          process.kill(-child.pid, 'SIGKILL')
+        } catch (error) {
+          // The process group may already have exited before the streams closed.
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') child.kill('SIGKILL')
+        }
+      }
+    }
+    const timer = setTimeout(stop, TIME_LIMIT_MS)
+    signal.addEventListener('abort', stop, { once: true })
+    let inputError: Error | undefined
+    child.stdin.on('error', (error) => {
+      if (!stopped) {
+        inputError = error
+        stop()
+      }
+    })
     child.on('error', reject)
     child.on('close', (code) => {
       clearTimeout(timer)
+      signal.removeEventListener('abort', stop)
       writeFileSync(path.join(dir, 'stdout.jsonl'), stdout)
       writeFileSync(path.join(dir, 'stderr.txt'), stderr)
-      resolve({ code: stopped ? null : code, stdout })
+      if (inputError) reject(inputError)
+      else resolve({ code: stopped ? null : code, stdout })
     })
     child.stdin.end(input)
   })
@@ -154,7 +183,7 @@ async function runClaude(
     args.push('--system-prompt-file', path.join(ctx.dir, 'system.md'))
   }
   if (effort) args.push('--effort', effort)
-  const { code, stdout } = await exec(claudePath(), args, { dir: ctx.dir, input: prompt })
+  const { code, stdout } = await runCommand(claudePath(), args, { dir: ctx.dir, signal: ctx.signal, input: prompt })
   const result = lines(stdout).find((event) => event.type === 'result')
   if (code === null) return { ok: false, failure: 'stopped at the time limit' }
   if (!result) return { ok: false, failure: `claude exited ${code} without a result` }
@@ -212,8 +241,9 @@ const codex = (model: string): Agent => ({
       '-',
     ]
     /* through a shell on Windows, where an npm install is a .cmd launcher */
-    const { code, stdout } = await exec('codex', args, {
+    const { code, stdout } = await runCommand('codex', args, {
       dir: ctx.dir,
+      signal: ctx.signal,
       input: ctx.prompt,
       env: { DOOP_AGENT_EVAL_KEY: ctx.key },
       shell: true,
@@ -272,7 +302,7 @@ const antigravity = (model: string): Agent => ({
       '-p',
       ctx.prompt,
     ]
-    const { code, stdout } = await exec('agy', args, { dir: ctx.dir, input: '' })
+    const { code, stdout } = await runCommand('agy', args, { dir: ctx.dir, signal: ctx.signal, input: '' })
     if (code === null) return { ok: false, failure: 'stopped at the time limit' }
     const result = lines(stdout).find((event) => event.event === 'result')?.result as
       | Record<string, unknown>
@@ -301,7 +331,7 @@ const doopAgent = (model: string, effort: string): Agent => ({
     for (let tries = 0; !job; tries++) {
       if (tries > 40) return { ok: false, failure: 'no job came for the card' }
       job = (await poll()).job
-      if (!job) await new Promise((resolve) => setTimeout(resolve, 3000))
+      if (!job) await delay(3000, undefined, { signal: ctx.signal })
     }
     /* the relay counts a run as lost after 45 s without a poll */
     const beat = setInterval(() => void poll().catch(() => undefined), 3000)

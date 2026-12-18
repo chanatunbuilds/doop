@@ -101,6 +101,14 @@ describe.skipIf(!findBrowserPath())('the restyle check', () => {
     expect(await check(home({ style: 'background: linear-gradient(oklch(0.55 0.22 27), #111)' }))).toBeUndefined()
   })
 
+  it('does not count unchanged text or edges around the button', async () => {
+    expect(await check(home())).toBe('no red reaches that button')
+  })
+
+  it('counts a visible border', async () => {
+    expect(await check(home({ style: 'border-color:red' }))).toBeUndefined()
+  })
+
   it('does not count a token that is not red', async () => {
     expect(await check(home({ style: 'background-color: var(--cta)', tokens: '--cta:#1e5ac8' }))).toBe(
       'no red reaches that button',
@@ -117,12 +125,77 @@ describe.skipIf(!findBrowserPath())('the restyle check', () => {
     )
   })
 
+  it('does not count red showing behind the rounded corners of a button', async () => {
+    expect(
+      await check(home({ wrap: true, style: 'border-radius:8px', css: '#wrap{display:inline-block;background:red}' })),
+    ).toBe('no red reaches that button')
+  })
+
   it('does not count a red rule the Button outweighs', async () => {
     /* the component's CSS comes after the frame's, so its .btn wins a rule of the same weight */
     expect(await check(home({ css: '[data-doop-id="a1"]{background:red}' }))).toBe('no red reaches that button')
   })
 
+  it.each([
+    'background:red;opacity:0',
+    'border:0 solid red',
+    'background:red;visibility:hidden',
+    'background:red;display:none',
+  ])('does not count invisible paint (%s)', async (style) => {
+    expect(await check(home({ style }))).toBe('no red reaches that button')
+  })
+
+  it('rejects a stylesheet that changes the second button even to a different color', async () => {
+    expect(
+      await check(home({ style: 'background:red', css: '.actions [data-doop-id="a2"] { background:blue }' })),
+    ).toBeTruthy()
+  })
+
+  it('checks nested buttons even without a top-level copy id', async () => {
+    const nested = (state: CanvasState) => {
+      const frame = state.frames[0]!
+      frame.composed +=
+        '<div data-doop-instance="card"><button class="btn" data-doop-instance="cbtn">More</button></div>'
+      return state
+    }
+    const before = nested(home())
+    const after = nested(home({ style: 'background:red', css: '[data-doop-instance="card"] .btn{background:blue}' }))
+    expect(
+      await restyle.check(
+        before,
+        after,
+        lookIn(() => pages.open()),
+      ),
+    ).toBe('another button changed')
+  })
+
   it('does not count a red that reaches the other buttons too', async () => {
     expect(await check(home({ css: '.actions .btn{background:#c81e1e}' }))).toBe('the other buttons turned red too')
+  })
+})
+
+describe.skipIf(!findBrowserPath())('the Actions grid', () => {
+  const pages = pagePerTest()
+  const check = (layout: string, name = 'Actions') => {
+    const button = { id: 'cbtn', name: 'Button', rev: 1, mainFrameId: null, source: '' }
+    const before = { frames: [], components: [button] }
+    const labels = 'New Open Save Share Export Print Copy Paste Undo Redo Delete Archive'.split(' ')
+    const composed = `<section style="${layout}">${labels.map((text, n) => `<button data-doop-instance="cbtn" data-doop-id="b${n}">${text}</button>`).join('')}</section>`
+    return TASKS.find((task) => task.id === 'many-buttons')!.check(
+      before,
+      {
+        ...before,
+        frames: [{ id: 'new', name, html: composed, composed, instances: [], box: '{}' }],
+      },
+      lookIn(() => pages.open()),
+    )
+  }
+
+  it('checks the name and the rendered rows and columns', async () => {
+    const grid = 'display:grid;grid-template-columns:repeat(4,1fr)'
+    expect(await check(grid)).toBeUndefined()
+    expect(await check(grid, 'New')).toBeTruthy()
+    expect(await check('display:flex;flex-direction:column')).toBeTruthy()
+    expect(await check('display:flex')).toBeTruthy()
   })
 })

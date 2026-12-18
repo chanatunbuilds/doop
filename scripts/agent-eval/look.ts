@@ -1,63 +1,80 @@
-/* What a person sees on a screen, for the checks that ask about a look ("make the button red"): the screen's composed
-   HTML rendered in Chromium at its size, and the colours each component copy shows. Reading the CSS instead would
-   mean redoing the cascade (which rule wins, a token's value, a rule on a wrapper reaching into the copy); the
-   browser already does that, so a red counts however the agent set it, and only where it shows. */
+/* Score the pixels Chromium actually paints. A computed color can be transparent, covered,
+   clipped, or on a border with no width. */
+import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import type { Page } from 'puppeteer-core'
 import { DOOP_ATTR } from '../../shared/doopAttrs.ts'
 import type { FrameState } from './canvas.ts'
 
-/** The colours every copy on `screen` is painted in (its root and everything inside it: backgrounds, text and
- *  borders, as computed, each colour as an sRGB rgba()), by copy id. */
-export type Look = (screen: FrameState) => Promise<Map<string, string[]>>
+interface Appearance {
+  id: string | null
+  x: number
+  y: number
+  width: number
+  height: number
+  red: boolean
+  paint: string
+}
+
+const reddish = (pixels: Buffer, offset: number) =>
+  pixels[offset]! > 150 && pixels[offset + 1]! < 110 && pixels[offset + 2]! < 110
+
+export type Look = (screen: FrameState, componentId: string) => Promise<Appearance[]>
 
 /** A Look that renders each screen in a page `newPage` opens, closed once read. */
 export function lookIn(newPage: () => Promise<Page>): Look {
-  return async (screen) => {
+  return async (screen, componentId) => {
     const { width, height } = JSON.parse(screen.box) as { width?: number; height?: number }
     const page = await newPage()
     try {
       await page.setViewport({ width: width ?? 1280, height: height ?? 800 })
       await page.setContent(screen.composed, { waitUntil: 'load', timeout: 20_000 })
-      const painted = await page.evaluate(
-        (instanceAttr, idAttr) => {
-          /* a computed colour keeps its own space (color-mix() and oklch() come out as color(srgb …) or oklch(…)):
-             each one painted on a pixel and read back as rgba() */
-          const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-          const srgb = (colour: string) => {
-            pixel.clearRect(0, 0, 1, 1)
-            pixel.fillStyle = 'transparent'
-            pixel.fillStyle = colour
-            pixel.fillRect(0, 0, 1, 1)
-            const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data
-            return `rgba(${r}, ${g}, ${b}, ${a! / 255})`
-          }
-          const inSrgb = (value: string) =>
-            value.replace(/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/g, srgb)
-          const found: [string, string[]][] = []
-          for (const root of document.querySelectorAll(`[${instanceAttr}][${idAttr}]`)) {
-            const colours: string[] = []
-            for (const el of [root, ...root.querySelectorAll('*')]) {
-              const style = getComputedStyle(el)
-              colours.push(
-                ...[
-                  style.backgroundColor,
-                  style.backgroundImage,
-                  style.color,
-                  style.borderTopColor,
-                  style.borderRightColor,
-                  style.borderBottomColor,
-                  style.borderLeftColor,
-                ].map(inSrgb),
-              )
-            }
-            found.push([root.getAttribute(idAttr)!, colours])
-          }
-          return found
-        },
+      const snapshot = async () =>
+        sharp(await page.screenshot())
+          .removeAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true })
+      const { data, info } = await snapshot()
+      const boxes = await page.evaluate(
+        (instanceAttr, idAttr, component) =>
+          Array.from(document.querySelectorAll<HTMLElement>(`[${instanceAttr}]`)).flatMap((el) => {
+            if (el.getAttribute(instanceAttr) !== component) return []
+            if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return []
+            const { x, y, width, height } = el.getBoundingClientRect()
+            // Hide the copies without reflowing anything, so the second image shows what was behind them.
+            el.style.setProperty('transition', 'none', 'important')
+            el.style.setProperty('opacity', '0', 'important')
+            return [{ id: el.getAttribute(idAttr), x, y, width, height }]
+          }),
         DOOP_ATTR.instance,
         DOOP_ATTR.id,
+        componentId,
       )
-      return new Map(painted)
+      const { data: behind } = await snapshot()
+      const found: Appearance[] = []
+      for (const { id, x, y, width: w, height: h } of boxes) {
+        const left = Math.max(0, Math.round(x))
+        const top = Math.max(0, Math.round(y))
+        const right = Math.min(info.width, Math.round(x + w))
+        const bottom = Math.min(info.height, Math.round(y + h))
+        if (right <= left || bottom <= top || w <= 0 || h <= 0) continue
+        const hash = createHash('sha256')
+        let red = false
+        for (let row = top; row < bottom; row++) {
+          const start = (info.width * row + left) * 3
+          const pixels = data.subarray(start, start + (right - left) * 3)
+          hash.update(pixels)
+          // Subpixel font smoothing gives even white text isolated red fringes.
+          let consecutive = 0
+          for (let i = 0; !red && i < pixels.length; i += 3) {
+            // Ignore the background at rounded corners, and any red covering the button.
+            consecutive = reddish(pixels, i) && !reddish(behind, start + i) ? consecutive + 1 : 0
+            red = consecutive >= 3
+          }
+        }
+        found.push({ id, x, y, width: w, height: h, red, paint: hash.digest('hex') })
+      }
+      return found
     } finally {
       await page.close()
     }

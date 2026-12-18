@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 // Exercise the real CLI entry point with no local app, external services or agent processes.
-const { local, exists, closeProxy, closeBrowser, launch, startProxy, mkdir } = vi.hoisted(() => ({
+const { local, exists, closeProxy, closeBrowser, launch, startProxy, mkdir, run } = vi.hoisted(() => ({
   local: vi.fn(),
   exists: vi.fn((file: string) => file.endsWith('app.json')),
   closeProxy: vi.fn(),
@@ -9,6 +9,7 @@ const { local, exists, closeProxy, closeBrowser, launch, startProxy, mkdir } = v
   launch: vi.fn(),
   startProxy: vi.fn(),
   mkdir: vi.fn(),
+  run: vi.fn(),
 }))
 vi.mock('node:child_process', () => ({ execFileSync: local }))
 vi.mock('node:util', () => ({ parseArgs: () => ({ values: { repeat: '1' } }) }))
@@ -18,9 +19,9 @@ vi.mock('node:fs', () => ({
   mkdirSync: mkdir,
   writeFileSync: vi.fn(),
 }))
-vi.mock('../scripts/agent-eval/agents.ts', () => ({ AGENTS: [], RUNS: '/unused' }))
-vi.mock('../scripts/agent-eval/canvas.ts', () => ({}))
-vi.mock('../scripts/agent-eval/tasks.ts', () => ({ TASKS: [] }))
+vi.mock('../scripts/agent-eval/agents.ts', () => ({ AGENTS: [{ id: 'dummy', label: 'Dummy', run }], RUNS: '/unused' }))
+vi.mock('../scripts/agent-eval/canvas.ts', () => ({ seedCanvas: vi.fn(), readCanvas: vi.fn() }))
+vi.mock('../scripts/agent-eval/tasks.ts', () => ({ TASKS: [{ id: 'first' }, { id: 'second' }] }))
 vi.mock('../scripts/agent-eval/proxy.ts', () => ({ startProxy }))
 vi.mock('../scripts/agent-eval/look.ts', () => ({ lookIn: vi.fn() }))
 vi.mock('../server/screenshot.ts', () => ({ launchBrowser: launch }))
@@ -74,4 +75,47 @@ it.each(['proxy', 'browser', 'output'])('cleans up after %s startup fails', asyn
     'http://127.0.0.1:1234/api/agent-keys/key-id',
     expect.objectContaining({ method: 'DELETE' }),
   )
+})
+
+it.each([
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+  ['SIGHUP', 129],
+] as const)('drains the running agent and cleans up on %s', async (name, code) => {
+  const request = vi.fn(async () => new Response(JSON.stringify({ id: 'key-id', secret: 'test' })))
+  vi.stubGlobal('fetch', request)
+  startProxy.mockResolvedValue({ close: closeProxy, url: () => 'http://example.test' })
+  launch.mockResolvedValue({ close: closeBrowser })
+  const before = process.listeners(name)
+  const exitCode = process.exitCode
+  const stopped = vi.fn()
+  run.mockImplementation(async ({ signal }: { signal: AbortSignal }) => {
+    // Invoke only the evaluation's listener, without signalling the test runner.
+    const interrupt = process.listeners(name).find((listener) => !before.includes(listener))
+    interrupt?.(name)
+    await Promise.resolve()
+    if (signal.aborted) stopped()
+    return { ok: false }
+  })
+  try {
+    await import('../scripts/agent-eval/index.ts')
+    expect(run).toHaveBeenCalledOnce()
+    expect(stopped).toHaveBeenCalledOnce()
+    expect(launch).toHaveBeenCalledWith(undefined, undefined, { handleSignals: false })
+    expect(closeBrowser).toHaveBeenCalledOnce()
+    expect(closeProxy).toHaveBeenCalledOnce()
+    expect(stopped).toHaveBeenCalledBefore(closeBrowser)
+    expect(closeBrowser).toHaveBeenCalledBefore(closeProxy)
+    expect(request).toHaveBeenCalledWith(
+      'http://127.0.0.1:1234/api/agent-keys/key-id',
+      expect.objectContaining({ method: 'DELETE', signal: expect.objectContaining({ aborted: false }) }),
+    )
+    const [, up] = local.mock.calls[0]!
+    expect(local).toHaveBeenCalledTimes(2)
+    expect(local.mock.calls[1]![1]).toEqual([up[0], 'down', up[2], '--delete'])
+    expect(process.listeners(name)).toEqual(before)
+    expect(process.exitCode).toBe(code)
+  } finally {
+    process.exitCode = exitCode
+  }
 })

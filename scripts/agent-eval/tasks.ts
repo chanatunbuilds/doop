@@ -59,10 +59,10 @@ function restKept(
   if (after.frames.length !== before.frames.length + added)
     return `${after.frames.length - before.frames.length} screens added, expected ${added}`
   for (const old of before.frames) {
-    if (screens.includes(old.name)) continue
     const now = after.frames.find((f) => f.id === old.id)
     if (!now) return `screen ${old.name} is gone`
-    if (now.html !== old.html) return `screen ${old.name} changed, and was not to`
+    if (now.name !== old.name) return `screen ${old.name} was renamed`
+    if (!screens.includes(old.name) && now.html !== old.html) return `screen ${old.name} changed, and was not to`
     if (now.box !== old.box) return `screen ${old.name} moved, was resized or hidden`
   }
   for (const old of before.components) {
@@ -111,12 +111,38 @@ const first = (...reasons: (string | undefined | (() => string | undefined))[]) 
   return undefined
 }
 
-/** A computed colour (or a gradient of them) that reads as red: an rgb() with red well above green and blue, and not
- *  see-through. */
-function reddish(css: string): boolean {
-  for (const [, r, g, b, alpha] of css.matchAll(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?/gi))
-    if (Number(r) > 150 && Number(g) < 110 && Number(b) < 110 && Number(alpha ?? 1) > 0.5) return true
-  return false
+/** Require a grid on the rendered screen regardless of how it was laid out. */
+async function buttonGrid(screen: FrameState, buttonId: string, look: Look) {
+  const painted = await look(screen, buttonId)
+  if (painted.length !== ACTIONS.length) return 'a button is not visible'
+  const rows = new Map<number, Set<number>>()
+  for (const box of painted) {
+    if (
+      painted.some(
+        (other) =>
+          other !== box &&
+          other.x < box.x + box.width &&
+          box.x < other.x + other.width &&
+          other.y < box.y + box.height &&
+          box.y < other.y + other.height,
+      )
+    )
+      return 'buttons overlap'
+    const y = Math.round(box.y)
+    const x = Math.round(box.x)
+    const row = rows.get(y) ?? new Set<number>()
+    row.add(x)
+    rows.set(y, row)
+  }
+  const lines = [...rows.values()]
+  const columns = lines.sort((a, b) => b.size - a.size)[0]!
+  if (
+    lines.length < 2 ||
+    columns.size < 2 ||
+    lines.some((row) => [...row].some((x) => !columns.has(x))) ||
+    lines.filter((row) => row.size !== columns.size).length > 1
+  )
+    return 'the buttons are not in a grid'
 }
 
 /** Every copy of the component `id` on `screen`, wherever it sits: on the screen itself, in another copy's template
@@ -192,16 +218,16 @@ export const TASKS: Task[] = [
       const home = frame(after, 'Home')
       /* red is what the rendered screen shows on the copy, however it was set: a style on it, a rule (the frame's,
          a wrapper's reaching in), a token. A red around the button is not the button being red. */
-      const painted = await look(home)
-      const red = (id: string) => (painted.get(id) ?? []).some(reddish)
+      const original = frame(before, 'Home')
+      const painted = await look(home, target.component_id)
+      if (!painted.find((button) => button.id === target.instance_id)?.red) return 'no red reaches that button'
+      // Nested copies need not have an instance id. Compare every other button in document order.
+      const others = painted.filter((button) => button.id !== target.instance_id)
+      const previous = (await look(original, target.component_id)).filter((button) => button.id !== target.instance_id)
       return first(
-        copiesKept(frame(before, 'Home'), home, [target.instance_id]),
-        red(target.instance_id) ? undefined : 'no red reaches that button',
-        copiesOf(home, target.component_id)
-          .map((el) => attr(el, DOOP_ATTR.id)!)
-          .some((id) => id !== target.instance_id && red(id))
-          ? 'the other buttons turned red too'
-          : undefined,
+        copiesKept(original, home, [target.instance_id]),
+        others.some((button, i) => button.red && !previous[i]?.red) ? 'the other buttons turned red too' : undefined,
+        JSON.stringify(others) !== JSON.stringify(previous) ? 'another button changed' : undefined,
         /* a rule in the frame's stylesheet is one way to do it, and an element wrapping the copy to hang it on */
         shellKept(before, after, 'Home', { styles: true, allowed: unwrap(target.instance_id) }),
         restKept(before, after, { screens: ['Home'] }),
@@ -258,20 +284,22 @@ export const TASKS: Task[] = [
   {
     id: 'many-buttons',
     prompt: `Add a new screen called "Actions" with a grid of twelve buttons, using our button: ${ACTIONS.join(', ')}.`,
-    check(before, after) {
+    async check(before, after, look) {
       const screen = addedScreen(before, after)
       if (!screen) return 'no new screen'
+      if (screen.name !== 'Actions') return 'the new screen is not named Actions'
       const button = before.components.find((c) => c.name === 'Button')!
       const buttons = copiesOf(screen, button.id)
       const texts = buttons.map(textOf)
       const missing = ACTIONS.filter((label) => !texts.includes(label))
-      return first(
-        buttons.length >= ACTIONS.length
+      const reason = first(
+        buttons.length === ACTIONS.length
           ? undefined
           : `${buttons.length} Button copies (references) on the new screen, ${ACTIONS.length} asked for`,
         missing.length ? `no button for ${missing.join(', ')}` : undefined,
         restKept(before, after, { added: 1 }),
       )
+      return reason ?? buttonGrid(screen, button.id, look)
     },
   },
   {
@@ -282,11 +310,12 @@ export const TASKS: Task[] = [
       if (!tag) return 'no Tag component'
       const screen = addedScreen(before, after)
       if (!screen) return 'no new screen'
+      if (screen.name !== 'Tags') return 'the new screen is not named Tags'
       const tags = copiesOf(screen, tag.id)
       const texts = new Set(tags.map(textOf))
       const missing = TAGS.filter((word) => !texts.has(word))
       return first(
-        tags.length >= TAGS.length
+        tags.length === TAGS.length
           ? undefined
           : `${tags.length} Tag copies (references) on the new screen, 40 asked for`,
         missing.length ? `no tag for ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}` : undefined,
@@ -315,20 +344,19 @@ export const TASKS: Task[] = [
     id: 'delete-component',
     prompt: 'We no longer use the Icon component. Delete it.',
     check(before, after) {
-      if (after.components.some((c) => c.name === 'Icon')) return 'Icon is still a component'
+      const icon = before.components.find((c) => c.name === 'Icon')!
+      if (after.components.some((c) => c.name === 'Icon' || c.id === icon.id)) return 'Icon is still a component'
       for (const old of before.frames) {
         const now = after.frames.find((f) => f.id === old.id)
         if (!now) return `screen ${old.name} is gone`
-        const icons = (state: FrameState) =>
-          elements(state.composed).filter((el) => attr(el, 'class') === 'icon').length
-        if (icons(now) !== icons(old)) return `${old.name} shows ${icons(now)} icons, ${icons(old)} before`
+        // Deleted copies expand in the short form. The full document must stay intact.
+        if (now.composed !== old.composed) return `${old.name} changed outside what was asked`
       }
       /* its main stays where it was, a plain frame now, so it reads as a screen */
-      const main = before.components.find((c) => c.name === 'Icon')?.mainFrameId
       return restKept(
         before,
-        { ...after, frames: after.frames.filter((f) => f.id !== main) },
-        { screens: before.frames.map((f) => f.name), components: ['Icon', 'Card'] },
+        { ...after, frames: after.frames.filter((f) => f.id !== icon.mainFrameId) },
+        { screens: before.frames.map((f) => f.name), components: ['Icon'] },
       )
     },
   },

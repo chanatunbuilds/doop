@@ -2199,6 +2199,7 @@
 - Memory log (`server/memoryLog.ts`): every five minutes one line with the heap, RSS and what the store has loaded.
 - `bun run agent-eval` (`scripts/agent-eval/index.ts`) scores component edits on synthetic canvases.
   It creates a temporary local app for each run and runs signed-in agent CLIs, which may incur charges.
+  Press Ctrl+C to stop the agents and remove the temporary app. Completed runs keep their transcripts.
   Use `--tasks`, `--agents` and `--repeat` to narrow a run. Keep the transcripts under `~/.doop-agent-eval/`
   local. The `agentEvalChecks` tests verify scoring on fixtures without contacting model providers.
 - `bun run bench` (`scripts/bench/`): seeds a database, boots the server on it and times a set of scenarios
