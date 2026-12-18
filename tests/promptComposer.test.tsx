@@ -174,24 +174,55 @@ describe('the Agents tab composer', () => {
     )
   })
 
-  it.each([
-    { scope: 'a personal Free canvas', workspaceId: undefined, mb: 25 },
-    { scope: 'a workspace canvas pending the server check', workspaceId: 'ws1', mb: 100 },
-  ])('accepts a $mb MB screenshot on $scope and flags one byte over', async ({ workspaceId, mb }) => {
-    useStore.setState({ canvas: { ...canvas, workspaceId } })
-    await render()
+  async function pasteImages(...sizes: number[]) {
     const clipboard = new DataTransfer()
-    for (const extra of [0, 1]) {
-      const file = new File([], `page-${extra}.png`, { type: 'image/png' })
-      Object.defineProperty(file, 'size', { value: mb * 1024 * 1024 + extra })
+    for (const [i, size] of sizes.entries()) {
+      const file = new File([], `page-${i}.png`, { type: 'image/png' })
+      Object.defineProperty(file, 'size', { value: size })
       clipboard.items.add(file)
     }
     await act(async () => {
       composer().dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true }))
     })
+  }
+
+  it.each([
+    { scope: 'a personal canvas', workspaceId: undefined },
+    { scope: 'a workspace canvas', workspaceId: 'ws1' },
+  ])('accepts a 100 MB screenshot on $scope and flags one byte over', async ({ workspaceId }) => {
+    useStore.setState({ canvas: { ...canvas, workspaceId } })
+    await render()
+    const max = 100 * 1024 * 1024
+    await pasteImages(max, max + 1)
     expect(container.querySelector('img[alt="page-0.png"]')).toBeTruthy()
     expect(container.querySelector('img[alt="page-1.png"]')).toBeNull()
-    expect(container.textContent).toContain(`“page-1.png” exceeds the ${mb} MB limit`)
+    expect(container.textContent).toContain('“page-1.png” exceeds the 100 MB limit')
+  })
+
+  it('lets the server reassess a personal upload after a workspace upgrade without reloading', async () => {
+    await render()
+    await type('Match this reference')
+    await pasteImages(30 * 1024 * 1024)
+    mocks.uploadImageFrames.mockRejectedValueOnce(new Error('the limit is 25 MB on the Free plan'))
+    await press('Enter')
+    expect(container.textContent).toContain('the limit is 25 MB on the Free plan')
+    expect(mocks.addCard).not.toHaveBeenCalled()
+    expect(composer().value).toBe('Match this reference')
+    expect(container.querySelector('img[alt="page-0.png"]')).toBeTruthy()
+
+    // An admin added Alice to a paid workspace. The browser still has the Free plan cached.
+    mocks.uploadImageFrames.mockResolvedValueOnce([frameOn(canvas.id, 'reference')])
+    await press('Enter')
+    expect(mocks.uploadImageFrames).toHaveBeenCalledTimes(2)
+    expect(mocks.uploadImageFrames.mock.calls[1]?.[1][0]?.size).toBe(30 * 1024 * 1024)
+    expect(mocks.addCard).toHaveBeenCalledExactlyOnceWith(
+      canvas.id,
+      'Match this reference',
+      ['doop'],
+      ['reference'],
+      undefined,
+      undefined,
+    )
   })
 
   it('keeps the draft and attachment at 129 targets, then sends both at 128', async () => {

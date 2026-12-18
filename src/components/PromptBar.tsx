@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, 
 import { pickedSelectors, useStore, type ComposerSend } from '../lib/store'
 import { api, type Allowance } from '../lib/api'
 import { posthog } from '../lib/posthog'
-import { currentMe, offersUpgrade } from '../lib/me'
 import { formatMegabytes } from '../lib/planFeatures'
-import { FREE_UPLOAD_BYTES, PRO_UPLOAD_BYTES } from '../../shared/billing'
+import { PRO_UPLOAD_BYTES } from '../../shared/billing'
 import { uploadImageFrames } from '../lib/frameClipboard'
 import { arrivedDeliverable } from '../lib/composerFlight'
 import { isResidentLimit, meterText, useAllowance } from './TeamAllowance'
@@ -310,9 +309,9 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
   function addFiles(list: Iterable<File>) {
     const images = [...list].filter((f) => f.type.startsWith('image/'))
     if (!images.length) return
-    /* A paid workspace can also grant Pro uploads to a Free user. The server checks its status. */
-    const personal = !useStore.getState().canvas?.workspaceId
-    const limit = personal && offersUpgrade(currentMe()) ? FREE_UPLOAD_BYTES : PRO_UPLOAD_BYTES
+    /* Joining a paid workspace also lifts the limit on personal canvases. Only
+       the server knows the current membership, so reject just the absolute cap here. */
+    const limit = PRO_UPLOAD_BYTES
     const oversize = images.find((f) => f.size > limit)
     const fitting = images.filter((f) => f.size <= limit)
     const room = MAX_ATTACHMENTS - attachments.length
