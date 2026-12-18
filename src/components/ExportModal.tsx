@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
-import { PrintColors } from './PrintColors'
+import { PrintColors, type InkWrite } from './PrintColors'
 import type { Frame } from '../../shared/types'
 import { readingOrder } from '../../shared/frameOrder'
 import { MAX_PDF_FRAMES } from '../../shared/pdfLimits'
@@ -51,12 +51,14 @@ function checklistCopy(t: Translate, destination: string, count: number) {
 export function ExportModal({
   frames,
   initialSelection,
+  readOnly = true,
   onClose,
 }: {
   /** every frame on the current page, in layer order */
   frames: Frame[]
   /** frame ids checked when the modal opens; empty checks them all */
   initialSelection: string[]
+  readOnly?: boolean
   onClose: () => void
 }) {
   const [destination, setDestination] = useState<string | null>(null)
@@ -65,7 +67,13 @@ export function ExportModal({
      the checked ones could regroup the rows) */
   const listed = readingOrder(frames)
   const colorSave = useRef<Promise<boolean>>(Promise.resolve(true))
-  const failedColors = useRef(new Map<string, () => Promise<boolean>>())
+  const failedColors = useRef(new Map<string, InkWrite>())
+  const inkSession = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    inkSession.current = controller
+    return () => controller.abort()
+  }, [])
   const [colorSaveError, setColorSaveError] = useState(false)
   const [waitingForColors, setWaitingForColors] = useState(false)
   const [print, setPrint] = useState<PrintPdfOptions>({ bleedMm: DEFAULT_BLEED_MM, cropMarks: true, pdfx: 'x4' })
@@ -86,9 +94,12 @@ export function ExportModal({
   const overPdfLimit = chosen.length > MAX_PDF_FRAMES
   const t = useT()
 
-  function queueSave(hex: string, write: () => Promise<boolean>) {
+  function queueSave(hex: string, write: InkWrite) {
+    const session = inkSession.current?.signal
     colorSave.current = colorSave.current.then(async () => {
-      const saved = await write()
+      if (!session || session.aborted) return false
+      const saved = await write(AbortSignal.any([session, AbortSignal.timeout(10_000)]))
+      if (session.aborted) return false
       if (saved) failedColors.current.delete(hex)
       else failedColors.current.set(hex, write)
       setColorSaveError(failedColors.current.size > 0)
@@ -99,13 +110,19 @@ export function ExportModal({
 
   async function run() {
     if (!destination || !chosen.length || overPdfLimit) return
-    if (destination === 'print') {
+    if (destination === 'print' && !readOnly) {
+      const session = inkSession.current?.signal
       // Some browsers keep focus in a number input when a button is clicked.
       if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
       setWaitingForColors(true)
+      // Retry earlier failures, including rows no longer in the selection. A new
+      // failure should return control to the user rather than start another wait.
+      const retries = [...failedColors.current]
       await colorSave.current
-      // Retry failed rows before downloading, including rows no longer in the selection.
-      for (const [hex, write] of [...failedColors.current]) await queueSave(hex, write)
+      for (const [hex, write] of retries) {
+        if (failedColors.current.get(hex) === write) await queueSave(hex, write)
+      }
+      if (session?.aborted) return
       setWaitingForColors(false)
       if (failedColors.current.size) return
     }
@@ -204,7 +221,7 @@ export function ExportModal({
             <PrintOptionsRow value={print} onChange={setPrint} />
             {chosen[0] && (
               <PrintColors
-                queueSave={queueSave}
+                queueSave={readOnly ? undefined : queueSave}
                 canvasId={chosen[0].canvasId}
                 frameIds={chosen.map((frame) => frame.id)}
               />
@@ -228,7 +245,7 @@ export function ExportModal({
             <fieldset className="min-w-0" disabled={waitingForColors}>
               {checklist}
             </fieldset>
-            {colorSaveError && (
+            {!readOnly && colorSaveError && (
               <p role="alert" className="mt-2 text-caption text-accent-ink">
                 {t('panels.exportPrintColorsFailed')}
               </p>
@@ -258,7 +275,10 @@ export function ExportModal({
           ? 'grid grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden px-[18px] sm:max-w-[704px] sm:px-[26px]'
           : undefined
       }
-      onClose={() => !waitingForColors && onClose()}
+      onClose={() => {
+        inkSession.current?.abort()
+        onClose()
+      }}
     >
       {body}
     </Modal>

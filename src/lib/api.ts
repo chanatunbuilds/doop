@@ -874,9 +874,10 @@ export const api = {
       colors: { hex: string; uses: number }[]
       printColors: import('../../shared/printColors').PrintColor[]
     }>(`/api/canvases/${canvasId}/print-colors?frames=${frameIds.map(encodeURIComponent).join(',')}`),
-  setPrintColors: (canvasId: string, colors: import('../../shared/printColors').PrintColor[]) =>
+  setPrintColors: (canvasId: string, colors: import('../../shared/printColors').PrintColor[], signal: AbortSignal) =>
     req<{ printColors: import('../../shared/printColors').PrintColor[] }>(`/api/canvases/${canvasId}/print-colors`, {
       method: 'PUT',
+      signal,
       body: JSON.stringify({ colors }),
     }),
   printProfiles: () => req<{ profiles: { id: string; name: string; condition: string }[] }>('/api/print/profiles'),

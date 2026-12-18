@@ -46,11 +46,13 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.restoreAllMocks()
+  useStore.setState({ canvas: null })
 })
 
-async function open(framesToExport: Frame[] = frames): Promise<Element> {
+async function open(framesToExport: Frame[] = frames, readOnly = false): Promise<Element> {
   await act(async () => {
-    root.render(<ExportModal frames={framesToExport} initialSelection={[]} onClose={onClose} />)
+    root.render(<ExportModal readOnly={readOnly} frames={framesToExport} initialSelection={[]} onClose={onClose} />)
   })
   return document.querySelector('[role="dialog"]')!
 }
@@ -136,10 +138,7 @@ it('holds a PDF over the frame limit on the checklist until enough frames are un
 })
 
 it('preserves edits and focus across an earlier ink save and exports only after the last save', async () => {
-  const hex = '#3498db'
-  useStore.getState().setCanvas({ id: 'canvas', name: 'Proof', frames, createdAt: 0, updatedAt: 0 })
-  vi.spyOn(api, 'printProfiles').mockResolvedValue({ profiles: [] })
-  vi.spyOn(api, 'printColors').mockResolvedValue({ colors: [{ hex, uses: 1 }], printColors: [] })
+  const { hex, input, download } = await printDialog()
   let finishFirst!: () => void
   let finishLast!: () => void
   const first = new Promise<void>((resolve) => {
@@ -158,31 +157,90 @@ it('preserves edits and focus across an earlier ink save and exports only after 
       await last
       return { printColors }
     })
-  try {
-    const dialog = await open()
-    await click(card(dialog, 'Print PDF (CMYK)'))
-    const input = dialog.querySelector<HTMLInputElement>('[aria-label="C ink, %"]')!
-    function type(value: string) {
-      act(() => {
-        input.focus()
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-      })
-    }
-    type('25')
-    await act(async () => input.blur())
-    expect(write).toHaveBeenCalledTimes(1)
-    type('75')
-    await act(async () => finishFirst())
-    expect(document.activeElement).toBe(input)
-    expect(input.value).toBe('75')
-    await click(buttonNamed(dialog, 'Download print PDF'))
-    expect(write.mock.calls[1]?.[1]).toEqual([{ hex, cmyk: { c: 75, m: 0, y: 0, k: 0 } }])
-    expect(downloadFramesPrintPdf).not.toHaveBeenCalled()
-    await act(async () => finishLast())
-    expect(downloadFramesPrintPdf).toHaveBeenCalledOnce()
-  } finally {
-    vi.restoreAllMocks()
-    useStore.setState({ canvas: null })
-  }
+  editInk(input, '25')
+  await act(async () => input.blur())
+  expect(write).toHaveBeenCalledTimes(1)
+  editInk(input, '75')
+  await act(async () => finishFirst())
+  expect(document.activeElement).toBe(input)
+  expect(input.value).toBe('75')
+  await click(download)
+  expect(write.mock.calls[1]?.[1]).toEqual([{ hex, cmyk: { c: 75, m: 0, y: 0, k: 0 } }])
+  expect(downloadFramesPrintPdf).not.toHaveBeenCalled()
+  await act(async () => finishLast())
+  expect(downloadFramesPrintPdf).toHaveBeenCalledOnce()
+})
+
+async function printDialog(readOnly = false) {
+  const hex = '#3498db'
+  useStore.getState().setCanvas({ id: 'canvas', name: 'Proof', frames, createdAt: 0, updatedAt: 0 })
+  vi.spyOn(api, 'printProfiles').mockResolvedValue({ profiles: [] })
+  vi.spyOn(api, 'printColors').mockResolvedValue({ colors: [{ hex, uses: 1 }], printColors: [] })
+  const dialog = await open(frames, readOnly)
+  await click(card(dialog, 'Print PDF (CMYK)'))
+  const input = dialog.querySelector<HTMLInputElement>('[aria-label="C ink, %"]')!
+  const download = buttonNamed(dialog, 'Download print PDF')!
+  return { dialog, input, download, hex }
+}
+
+it('keeps ink fields disabled for read-only access and still downloads the print PDF', async () => {
+  const write = vi.spyOn(api, 'setPrintColors')
+  const { input, download } = await printDialog(true)
+  expect(input.disabled).toBe(true)
+  await click(download)
+  expect(write).not.toHaveBeenCalled()
+  expect(downloadFramesPrintPdf).toHaveBeenCalledOnce()
+})
+
+function editInk(input: HTMLInputElement, value: string) {
+  act(() => {
+    input.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+it('aborts a pending ink save when closed and ignores a late reply', async () => {
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const write = vi.spyOn(api, 'setPrintColors').mockImplementation(async (_id, printColors) => {
+    await pending
+    return { printColors }
+  })
+  const { dialog, input, download } = await printDialog()
+  editInk(input, '25')
+  await click(download)
+  expect(write).toHaveBeenCalledOnce()
+  await click(dialog.querySelector('[aria-label="Close"]')!)
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(write.mock.calls[0]?.[2]?.aborted).toBe(true)
+  await act(async () => finish())
+  expect(downloadFramesPrintPdf).not.toHaveBeenCalled()
+  expect(useStore.getState().canvas?.printColors).toBeUndefined()
+})
+
+it('allows a retry after an ink request times out', async () => {
+  const timer = new AbortController()
+  const { dialog, input, download } = await printDialog()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timer.signal)
+  const write = vi
+    .spyOn(api, 'setPrintColors')
+    .mockImplementationOnce(
+      async (_id, _colors, signal) =>
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+    )
+    .mockImplementation(async (_id, printColors) => ({ printColors }))
+  editInk(input, '25')
+  await click(download)
+  expect(timeout).toHaveBeenCalledWith(10_000)
+  await act(async () => timer.abort())
+  expect(download.disabled).toBe(false)
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Could not read or save')
+  expect(downloadFramesPrintPdf).not.toHaveBeenCalled()
+  timeout.mockRestore()
+  await click(download)
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(downloadFramesPrintPdf).toHaveBeenCalledOnce()
 })

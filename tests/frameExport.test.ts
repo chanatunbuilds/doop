@@ -79,7 +79,7 @@ it('shows a busy toast while rendering, then saves through a download link named
 })
 
 it('downloads a print PDF with the selected ink profile and reports its preflight warnings', async () => {
-  const warnings = ['A photo needs more resolution']
+  const warnings = Array.from({ length: 15 }, (_, i) => 'Photo ' + i + ' needs more resolution')
   vi.stubGlobal(
     'fetch',
     vi.fn(

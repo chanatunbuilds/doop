@@ -16,6 +16,8 @@ type Loaded = Awaited<ReturnType<typeof api.printColors>>
 
 const INKS = ['c', 'm', 'y', 'k'] as const
 
+export type InkWrite = (signal: AbortSignal) => Promise<boolean>
+
 export function PrintColors({
   canvasId,
   frameIds,
@@ -23,7 +25,7 @@ export function PrintColors({
 }: {
   canvasId: string
   frameIds: readonly string[]
-  queueSave: (hex: string, write: () => Promise<boolean>) => Promise<boolean>
+  queueSave?: (hex: string, write: InkWrite) => Promise<boolean>
 }) {
   const t = useT()
   const key = frameIds.join(',')
@@ -46,13 +48,15 @@ export function PrintColors({
 
   function save(hex: string, cmyk: Cmyk | null) {
     // A click on Download blurs the last ink field. Finish its write before fetching the PDF.
-    return queueSave(hex, async () => {
+    if (!queueSave) return Promise.resolve(false)
+    return queueSave(hex, async (signal) => {
       const store = useStore.getState()
       if (store.canvas?.id !== canvasId) return false
       const next = (store.canvas.printColors ?? map).filter((entry) => entry.hex !== hex)
       if (cmyk) next.push({ hex, cmyk })
       try {
-        const saved = await api.setPrintColors(canvasId, next)
+        const saved = await api.setPrintColors(canvasId, next, signal)
+        if (signal.aborted) return false
         if (useStore.getState().canvas?.id === canvasId) store.setPrintColorsLocal(saved.printColors)
         return true
       } catch {
@@ -66,7 +70,7 @@ export function PrintColors({
   return (
     <section className="mt-5" aria-label={t('panels.exportPrintColors')}>
       <h3 className="text-lead font-medium text-ink">{t('panels.exportPrintColors')}</h3>
-      <p className="mt-1 text-caption text-ink-soft">{t('panels.exportPrintColorsHint')}</p>
+      {queueSave && <p className="mt-1 text-caption text-ink-soft">{t('panels.exportPrintColorsHint')}</p>}
       {data.colors.length === 0 ? (
         <p className="mt-2 px-0.5 text-caption text-ink-faint">{t('panels.exportPrintColorsNone')}</p>
       ) : (
@@ -84,7 +88,7 @@ export function PrintColors({
                   <span className="size-4 shrink-0 rounded-tag shadow-ring" style={{ background: hex }} />
                   <span className="font-mono text-caption text-ink">{hex}</span>
                 </span>
-                <InkFields cmyk={mapped?.cmyk ?? null} onCommit={(cmyk) => save(hex, cmyk)} />
+                <InkFields disabled={!queueSave} cmyk={mapped?.cmyk ?? null} onCommit={(cmyk) => save(hex, cmyk)} />
               </div>
             )
           })}
@@ -96,7 +100,15 @@ export function PrintColors({
 }
 
 /** Four ink fields; all empty means "convert this color". Commits when focus leaves the row. */
-function InkFields({ cmyk, onCommit }: { cmyk: Cmyk | null; onCommit: (cmyk: Cmyk | null) => Promise<boolean> }) {
+function InkFields({
+  cmyk,
+  onCommit,
+  disabled,
+}: {
+  disabled: boolean
+  cmyk: Cmyk | null
+  onCommit: (cmyk: Cmyk | null) => Promise<boolean>
+}) {
   const t = useT()
   const [draft, setDraft] = useState<Record<keyof Cmyk, string> | null>(null)
   const values = draft ?? {
@@ -129,6 +141,7 @@ function InkFields({ cmyk, onCommit }: { cmyk: Cmyk | null; onCommit: (cmyk: Cmy
           <span className="font-mono text-caption text-ink-faint uppercase">{ink}</span>
           <Input
             type="number"
+            disabled={disabled}
             variant="bare"
             inputSize="sm"
             min={0}

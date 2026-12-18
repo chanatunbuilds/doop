@@ -1232,6 +1232,7 @@ export function CanvasPage({
       )}
       {exporting && (
         <ExportModal
+          readOnly={readOnly}
           frames={exporting.frames}
           initialSelection={exporting.selected}
           onClose={() => setExporting(null)}
