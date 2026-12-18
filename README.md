@@ -814,6 +814,10 @@ For an existing runtime, set `DURABLE_ACTORS_CONTROL_PLANE_URL`, `DURABLE_ACTORS
 and `DURABLE_ACTORS_API_KEY` on the server. Use HTTPS for remote connections. The browser
 needs WebSocket access to the runtime. Keep the project key on the server.
 
+With a runtime configured, set `CANVAS_ACTORS_SIGNUP_CAP` to enroll new accounts automatically.
+Enrollment stops when this many accounts have the flag, including those enabled by hand.
+The default is `0`. Lowering the cap leaves existing accounts and canvases unchanged.
+
 `bun run flags disable canvas-actors editor@example.com` stops assigning actors to new
 canvases. To move the account's existing actor canvases back to Postgres too, stop the server,
 keep the same runtime configuration and run `bun run actors:move-back editor@example.com`.

@@ -20,6 +20,7 @@ import { mcpOAuthPlugins, ssoRedirectUri } from './mcpOAuth.ts'
 import { createHash } from 'node:crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { revokeUserActorAccess } from './actorFrames.ts'
+import { CANVAS_ACTORS, featureFlags } from './featureFlags.ts'
 import {
   announceEmailChange,
   completedEmailChange,
@@ -681,6 +682,7 @@ function buildAuth() {
             assertSignupDomainAllowed(user.email)
           },
           after: async (user) => {
+            await joinCanvasActors(user.id)
             const first = (user.name || 'Your').split(/\s+/)[0]
             /* the rest of sign-up goes on when its row could not be stored: they start with none */
             const canvas = await store
@@ -817,4 +819,18 @@ export async function isBanned(userId: string): Promise<boolean> {
   const banned = row ? !!row.banned : true
   banStates.set(userId, { banned, at: Date.now() })
   return banned
+}
+
+/** canvas-actors: a new account gets the flag while fewer than
+ *  CANVAS_ACTORS_SIGNUP_CAP accounts have it. Never in the way of a signup:
+ *  without actors configured, or when the write fails, the account is an
+ *  ordinary one. */
+async function joinCanvasActors(userId: string): Promise<boolean> {
+  if (!env.DURABLE_ACTORS_CONTROL_PLANE_URL) return false
+  try {
+    return await featureFlags.enableWhileUnder(CANVAS_ACTORS, userId, env.CANVAS_ACTORS_SIGNUP_CAP)
+  } catch (error) {
+    console.error('[feature flags] signup enrolment failed', error)
+    return false
+  }
 }

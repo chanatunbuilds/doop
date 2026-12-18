@@ -1026,7 +1026,10 @@
 
 ## 3. Data and Persistence
 
-- Canvas actors are optional. The server grants role-scoped WebSocket access for eligible
+- Canvas actors are optional. With a runtime configured, `CANVAS_ACTORS_SIGNUP_CAP` opts new
+  accounts in before their first canvas while fewer accounts than the cap have the flag. The
+  default is zero. `server/featureFlags.ts` serializes concurrent signups with a database lock.
+  The server grants role-scoped WebSocket access for eligible
   canvases and revokes sockets when access changes. The actor owns frame and component writes
   and keeps retry receipts. The app database tracks ownership and access through
   migration 0075. Migration 0076 records the user and canvas IDs for visitors who have no

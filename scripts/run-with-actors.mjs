@@ -20,6 +20,7 @@ export function testEnvironment(environment) {
     'TRUSTED_ORIGINS',
     'ADMIN_EMAILS',
     'SIGNUP_EMAIL_DOMAINS',
+    'CANVAS_ACTORS_SIGNUP_CAP',
     'REQUIRE_EMAIL_VERIFICATION',
     'BUCKET',
     'ACCESS_KEY_ID',

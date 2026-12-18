@@ -114,6 +114,7 @@ const schema = {
   DURABLE_ACTORS_CONTROL_PLANE_URL: str({ default: undefined }),
   DURABLE_ACTORS_PROJECT_ID: str({ default: undefined }),
   DURABLE_ACTORS_API_KEY: str({ default: undefined }),
+  CANVAS_ACTORS_SIGNUP_CAP: nonNegativeInt({ default: 0 }),
   DATABASE_POOL_MAX: positiveInt({ default: 30 }),
   DOOP_TEST_COMPONENT_CUTOVER: bool({ default: false }),
   DOOP_WORK_BUDGET_RESTYLE_MS: nonNegativeInt({ default: 20_000 }),

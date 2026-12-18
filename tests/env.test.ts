@@ -100,6 +100,14 @@ describe('server/env.ts', () => {
     expect(env.isProduction).toBe(true)
   })
 
+  it('keeps actor enrollment manual by default and accepts only nonnegative limits', () => {
+    stubEnv('CANVAS_ACTORS_SIGNUP_CAP', undefined)
+    expect(env.CANVAS_ACTORS_SIGNUP_CAP).toBe(0)
+    stubEnv('CANVAS_ACTORS_SIGNUP_CAP', '5')
+    expect(env.CANVAS_ACTORS_SIGNUP_CAP).toBe(5)
+    expect(() => stubEnv('CANVAS_ACTORS_SIGNUP_CAP', '-1')).toThrow()
+  })
+
   it('throws on a variable nobody declared, so a typo cannot read as unset', () => {
     expect(() => (env as unknown as Record<string, unknown>).MCP_UPLOAD_PER_MIN).toThrow(/MCP_UPLOAD_PER_MIN/)
   })
