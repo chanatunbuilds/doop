@@ -265,6 +265,12 @@ export const posthogIntegration = {
   id: 'posthog',
   name: 'PostHog',
   Tile: PostHogTile,
+  automationPull: {
+    blurb: 'Read how visitors use a page before an agent redesigns it.',
+    subtitle: 'Page insights',
+    placeholder: 'https://example.com/pricing',
+    field: 'url',
+  },
   SettingsCard: PostHogSettingsCard,
   StageOverlay: HeatmapOverlay,
   FrameMenuItem: HeatmapMenuItem,
