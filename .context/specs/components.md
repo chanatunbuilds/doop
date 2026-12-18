@@ -332,7 +332,6 @@ instance; description and make-a-prop / make-a-slot on a main. Right-click and â
   `insert_instance`.
 - A component cannot pass its props on to a component nested in it. The nested one takes fixed
   values, or the spot is a slot each instance fills.
-- Figma import does not map Figma components to these.
 - A restored revision older than the 20 kept cannot be used for merging: its instance keeps its marker
   state and upgrades.
 - `@scope` is not used, so a host frame's own rules for the same class still apply to an instance.

@@ -19,6 +19,7 @@ lists every file in this folder.
   CSS custom properties per canvas, the managed `<style data-doop-tokens>` block every frame
   carries, propagation as annotation writes, modes via `data-doop-mode`, REST + MCP + the
   styleguide export, and the Layers panel's Tokens tab.
+- [posthog-integration.md](posthog-integration.md) - Connecting PostHog to an account and reading project analytics.
 - [prototyping.md](prototyping.md) - Clickable prototypes: interaction data attributes in frame
   HTML (triggers, actions, transitions, canonical form), per-page flow start, the prototype player
   and `/c/<id>/proto`, the editor's Prototype mode and connectors, and the MCP tools.
@@ -29,8 +30,7 @@ lists every file in this folder.
   the history modal.
 - [chatgpt-app.md](chatgpt-app.md) - Doop as a ChatGPT app: what app review needs from `/mcp`
   (discovery, DCR, explicit tool annotations, profile tool), the inline preview card component
-  (`server/chatgptApp.ts`), the "Claude Design for ChatGPT" marketing page, and the manual
-  directory-submission checklist.
+  (`server/chatgptApp.ts`), setup and testing.
 - [slack-agent.md](slack-agent.md) - Slack app: install per workspace, signed Events API / slash
   command inbox, the durable worker that creates a canvas, runs the resident agent and posts the
   result back in the thread, thread follow-ups, billing to the installer.

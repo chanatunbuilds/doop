@@ -70,12 +70,9 @@ const REQUIRED_ROOT_FILES = ['CLAUDE.md', 'README.md']
 // convention says never require a doc the repo cannot fill with real content.
 const REQUIRED_CONTEXT_DOCS = ['INDEX.md', 'TECHSTACK.md', 'DESIGN.md', 'CODESTYLE.md', 'RELEASE.md']
 
-// Subfolders of .context/ that own their own complete INDEX.md. These grow one
-// file per unit of work forever, so their index is a link (never @-imported)
-// and completeness in it is free -- which is why symmetry is an ERROR here but
-// only a warning for the root index. Folders NOT listed here (e.g. reference/)
-// keep their entries inline in the root index.
-const CHILD_INDEX_DIRS = ['specs', 'plans']
+// Each child index must name every page in its folder. The root index only
+// needs to link the child indexes, including the always-loaded reference index.
+const CHILD_INDEX_DIRS = ['specs', 'plans', 'reference']
 
 // Directories holding source the docs describe, for the freshness check.
 // Non-existent entries are skipped, so listing extras is harmless.
@@ -293,10 +290,8 @@ if (sourceFiles.length > 0 && docFiles.length > 0) {
 }
 
 // ------- Rules 7-12: hierarchical child indexes (.context/<dir>/INDEX.md) -------
-// Each folder in CHILD_INDEX_DIRS is the complete record of itself. Its index is
-// reached by a link rather than @-imported, so nothing is paid for until
-// something reads it. That is what makes it fair to demand completeness here --
-// and to demand that an entry marked archived really is gone from the tree.
+// Each folder in CHILD_INDEX_DIRS is the complete record of itself. Its index
+// links every current page. Archived entries must be gone from the tree.
 
 const HEADING_RE = /^(#{1,6})\s+/
 const ARCHIVED_HEADING_RE = /^(#{1,6})\s+Archived\b/i
@@ -430,8 +425,7 @@ for (const dir of CHILD_INDEX_DIRS) {
     }
   }
 
-  // Rule 12 (ERROR): a child index is not @-imported, so a root-index link is
-  // the only thing that makes it reachable.
+  // Rule 12 (ERROR): every child index must be linked from the root.
   if (indexSrc !== null && !rootLinkedPaths.has(`${dir}/INDEX.md`) && !rootLinkedPaths.has(`./${dir}/INDEX.md`)) {
     err(`.context/INDEX.md does not link to .context/${dir}/INDEX.md, so the ${dir} index is unreachable`)
   }
