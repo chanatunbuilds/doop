@@ -1,0 +1,57 @@
+# Metadata only. The runner must never load a PR checkout or any PR artifact.
+name: Add-on check
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+permissions:
+  issues: write
+  pull-requests: read
+jobs:
+  dispatch:
+    if: >-
+      vars.ENABLE_COMBINED_CI == 'true' &&
+      ((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'pull_request_target' &&
+       (github.event.label == null || github.event.label.name == 'addons: run')))
+    runs-on: ubuntu-latest
+    environment: combined-ci
+    timeout-minutes: 5
+    steps:
+      - name: Clear approval on new commits to a fork PR
+        if: >-
+          github.event.action == 'synchronize' &&
+          github.event.pull_request.head.repo.full_name != github.repository &&
+          contains(github.event.pull_request.labels.*.name, 'addons: run')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          if [[ "$current" == "$SHA" ]]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/addons%3A%20run" --silent
+          fi
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        id: app
+        with:
+          app-id: ${{ vars.COMBINED_APP_ID }}
+          private-key: ${{ secrets.COMBINED_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ secrets.ADDONS_REPO }}
+          permission-actions: write
+      - name: Request a decision for this exact revision
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ADDONS: ${{ secrets.ADDONS_REPO }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+          PR: ${{ github.event.pull_request.number || '0' }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY_OWNER/$ADDONS/actions/workflows/combined.yml/dispatches" \
+            -f ref=main -f "inputs[core_sha]=$SHA" -f "inputs[core_pr]=$PR" --silent
