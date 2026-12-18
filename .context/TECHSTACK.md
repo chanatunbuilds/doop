@@ -939,6 +939,9 @@
 - The Export picker (`src/components/ExportModal.tsx`) offers PDF and print PDF. Both download
   the selected frames in reading order. Print waits for pending ink changes from `PrintColors.tsx`
   and reports preflight warnings through `NoticeToast.tsx`.
+- Optional export destinations come from `useExportTargets` in the setup-generated client registry.
+  A destination can accept the selection in its own dialog or use the shared checklist. Batch downloads
+  run in order, retry a rate-limited file twice and show conversion notes when provided.
 - Frame image export (`src/lib/frameRaster.ts`, `src/lib/frameExport.ts`): the PNG / JPG download
   and Copy as PNG are drawn by the browser showing the frame, not by the server's Chromium. The
   runtime answers `doop:snapshot` with its live document (`exportSnapshot`: what an HTML copy

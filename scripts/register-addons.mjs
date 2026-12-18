@@ -22,9 +22,9 @@ const entries = {
   ],
   'src/integrations/optionalFormats.ts': ['export const optionalFormats = [] as const'],
   'src/integrations/optionalIntegrations.tsx': [
-    "import type { ClientIntegration } from './index'",
+    "import type { ClientIntegration, ExportTarget } from './index'",
     'export const optionalIntegrations: ClientIntegration[] = []',
-    'export function useExportTargets(): never[] { return [] }',
+    'export function useExportTargets(): ExportTarget[] { return [] }',
   ],
   'src/integrations/optionalMessages.ts': ['export const en = {}, ptBR = {}, zhCN = {}, ru = {}'],
 }

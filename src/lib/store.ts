@@ -55,7 +55,10 @@ export type ComposerSend =
 
 export interface NoticeDetails {
   title: string
+  /** Identifies the file format that supplied the conversion notes. */
+  kind?: string
   items: string[]
+  downloads?: { name: string; size: number; save: () => void }[]
 }
 
 export interface Notice {

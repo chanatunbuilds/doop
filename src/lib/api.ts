@@ -551,7 +551,7 @@ export async function req<T>(url: string, init?: RequestInit): Promise<T> {
 /** `fetch` for the app's own API: a call the server failed (5xx) or that got no answer is
  *  reported to analytics (src/lib/apiFailures.ts) on its way to the caller, who sees the
  *  response or the rejection exactly as `fetch` gave it. */
-async function reportedFetch(url: string, init: RequestInit): Promise<Response> {
+export async function reportedFetch(url: string, init: RequestInit): Promise<Response> {
   let res: Response
   try {
     res = await fetch(url, init)

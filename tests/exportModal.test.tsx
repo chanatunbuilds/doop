@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Frame } from '../shared/types'
 import { MAX_PDF_FRAMES } from '../shared/pdfLimits'
+import { useExportTargets } from '../src/integrations/optionalIntegrations'
 import { ExportModal } from '../src/components/ExportModal'
 import { api } from '../src/lib/api'
 import { useStore } from '../src/lib/store'
@@ -13,6 +14,10 @@ vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/frameExport', () => ({
   downloadFramesPdf: vi.fn(async () => {}),
   downloadFramesPrintPdf: vi.fn(async () => {}),
+}))
+vi.mock('../src/integrations/optionalIntegrations', () => ({
+  optionalIntegrations: [],
+  useExportTargets: vi.fn(() => []),
 }))
 vi.mock('../src/integrations/optionalMessages', () => ({ en: {}, ptBR: {}, zhCN: {}, ru: {} }))
 
@@ -72,6 +77,31 @@ async function click(el: Element | undefined) {
     ;(el as HTMLElement).click()
   })
 }
+
+it('passes the opening selection to a custom dialog after leaving another checklist', async () => {
+  vi.mocked(useExportTargets).mockReturnValue([
+    {
+      id: 'example',
+      title: 'Send selection',
+      blurb: 'Example destination',
+      icon: null,
+      frameTitle: () => 'Send selection',
+      frameHint: 'Example destination',
+      Dialog: ({ frames: chosen }) => <div data-sent>{chosen.map((frame) => frame.id).join(',')}</div>,
+    },
+  ])
+  try {
+    await act(async () => root.render(<ExportModal frames={frames} initialSelection={['b']} onClose={onClose} />))
+    const dialog = document.querySelector('[role="dialog"]')!
+    await click(card(dialog, 'PDF document'))
+    await click(checkboxes(dialog)[1])
+    await click(card(dialog, 'Back'))
+    await click(card(dialog, 'Send selection'))
+    expect(document.querySelector('[data-sent]')?.textContent).toBe('b')
+  } finally {
+    vi.mocked(useExportTargets).mockReturnValue([])
+  }
+})
 
 it('says so when there is nothing to export', async () => {
   const dialog = await open([])

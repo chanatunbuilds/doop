@@ -6,6 +6,8 @@ import {
   copyFramePng,
   downloadElementExport,
   downloadFrameExport,
+  downloadFrameExports,
+  isFrameExporting,
   downloadFramesPdf,
   downloadFramesPrintPdf,
 } from '../src/lib/frameExport'
@@ -76,6 +78,41 @@ it('shows a busy toast while rendering, then saves through a download link named
   expect(clicked[0]!.download).toBe('Poster.jpg')
   expect(clicked[0]!.href).toBe('blob:export')
   expect(useStore.getState().notice).toMatchObject({ text: '“Poster.jpg” is ready', busy: false })
+})
+
+it('marks a batch busy and retries only a rate-limited file before moving to the next', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '0' } }))
+    .mockResolvedValueOnce(new Response('one'))
+    .mockResolvedValueOnce(new Response('two'))
+  vi.stubGlobal('fetch', request)
+  const pending = downloadFrameExports([frame, { ...frame, id: 'other' }], 'jpg')
+  expect(isFrameExporting(frame.id)).toBe(true)
+  expect(isFrameExporting('other')).toBe(true)
+  await pending
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    '/i/export-frame.jpg?scale=2&download',
+    '/i/export-frame.jpg?scale=2&download',
+    '/i/other.jpg?scale=2&download',
+  ])
+  expect(clicked).toHaveLength(2)
+  expect(isFrameExporting(frame.id)).toBe(false)
+  expect(isFrameExporting('other')).toBe(false)
+})
+
+it('moves past a file after two failed retries and reports how many downloads succeeded', async () => {
+  const request = vi.fn(async (url: string) =>
+    url.startsWith('/i/other.')
+      ? new Response('two')
+      : Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '0' } }),
+  )
+  vi.stubGlobal('fetch', request)
+  await downloadFrameExports([frame, { ...frame, id: 'other' }], 'jpg')
+  expect(request).toHaveBeenCalledTimes(4)
+  expect(clicked).toHaveLength(1)
+  expect(useStore.getState().notice).toMatchObject({ text: 'Saved 1/2 JPG files — slow down', busy: false })
+  expect(isFrameExporting(frame.id)).toBe(false)
 })
 
 it('downloads a print PDF with the selected ink profile and reports its preflight warnings', async () => {

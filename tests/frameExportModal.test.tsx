@@ -6,6 +6,10 @@ import type { Frame } from '../shared/types'
 import { FrameContextMenu } from '../src/components/FrameContextMenu'
 import { ContextMenu, ContextMenuTrigger } from '../src/components/ui/context-menu'
 import { useStore } from '../src/lib/store'
+import { actWaitFor } from './support/actWaitFor.ts'
+
+vi.mock('../src/integrations/optionalIntegrations', () => ({ optionalIntegrations: [], useExportTargets: () => [] }))
+vi.mock('../src/integrations/optionalMessages', () => ({ en: {}, ptBR: {}, ru: {}, zhCN: {} }))
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -64,9 +68,7 @@ async function openExportDialog(): Promise<Element> {
   await act(async () => {
     exportItem.click()
   })
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  })
+  await actWaitFor(() => expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true))
   return document.querySelector('[role="dialog"]')!
 }
 
@@ -87,7 +89,9 @@ it('hands focus from the frame menu to a persistent export dialog and dismisses 
   /* the scale picker starts at 2x */
   expect(dialog.textContent).toContain('2x')
   expect(dialog.textContent).toContain('Download SVG')
-  expect(dialog.textContent).not.toMatch(/PSD|Canva|Figma/)
+  expect(dialog.textContent).toContain('Download JPG')
+  expect(dialog.textContent).toContain('Download HTML')
+  expect(dialog.querySelectorAll('[data-slot="choice-row"]')).toHaveLength(5)
   expect(dialog.textContent).toContain('Download PDF')
   expect(dialog.textContent).not.toContain('Copy image URL')
   await act(async () => {

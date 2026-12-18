@@ -2,11 +2,19 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import { PrintColors } from './PrintColors'
 import type { Frame } from '../../shared/types'
+import { navigate } from '../lib/navigate'
 import { readingOrder } from '../../shared/frameOrder'
 import { MAX_PDF_FRAMES } from '../../shared/pdfLimits'
-import { downloadFramesPdf, downloadFramesPrintPdf, type PrintPdfOptions } from '../lib/frameExport'
+import {
+  downloadFrameExports,
+  downloadFramesPdf,
+  downloadFramesPrintPdf,
+  type PrintPdfOptions,
+} from '../lib/frameExport'
 import { DEFAULT_BLEED_MM } from '../../shared/printSizes'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { useExportTargets } from '../integrations/optionalIntegrations'
+import type { ExportChecklist, ExportTarget } from '../integrations'
 import { ImportStepFooter, ImportStepHeader, SourcePicker } from './ImportSources'
 import { Button } from './ui/button'
 import { FrameThumb } from './FramePreview'
@@ -19,7 +27,8 @@ import { cn } from '@/lib/utils'
 import { trackExport } from '../lib/exportEvents'
 import { useChecklist } from '../hooks/use-checklist'
 
-function checklistCopy(t: Translate, destination: string, count: number) {
+function checklistCopy(t: Translate, destination: string, count: number, target?: ExportTarget): ExportChecklist {
+  if (target && 'checklist' in target) return target.checklist(count)
   switch (destination) {
     case 'pdf':
       return {
@@ -46,7 +55,7 @@ function checklistCopy(t: Translate, destination: string, count: number) {
  * import modal's source cards, then the page's frames as a checklist (the
  * canvas selection pre-checked, or every frame when nothing is selected).
  * A PDF binds the checked frames into one document, a page per frame in
- * reading order. Print adds paper, bleed and color options.
+ * reading order. An integration can open its own dialog immediately.
  */
 export function ExportModal({
   frames,
@@ -59,16 +68,24 @@ export function ExportModal({
   initialSelection: string[]
   onClose: () => void
 }) {
+  const targets = useExportTargets()
   const [destination, setDestination] = useState<string | null>(null)
+  const target = targets.find((item) => item.id === destination)
+  const [dialog, setDialog] = useState<{
+    Dialog: React.ComponentType<{ frames: Frame[]; onClose(): void }>
+    frames: Frame[]
+  } | null>(null)
   /* a PDF's pages follow reading order, so the list shows that order and
      the PDF takes the checked frames in exactly that order (re-sorting only
      the checked ones could regroup the rows) */
-  const listed = readingOrder(frames)
+  const paged = destination === 'pdf' || destination === 'print'
+  const listed = paged ? readingOrder(frames) : frames
   const colorSave = useRef<Promise<boolean>>(Promise.resolve(true))
   const failedColors = useRef(new Map<string, () => Promise<boolean>>())
   const [colorSaveError, setColorSaveError] = useState(false)
   const [waitingForColors, setWaitingForColors] = useState(false)
   const [print, setPrint] = useState<PrintPdfOptions>({ bleedMm: DEFAULT_BLEED_MM, cropMarks: true, pdfx: 'x4' })
+  const pdfLimit = paged ? MAX_PDF_FRAMES : undefined
   const {
     selected,
     capped,
@@ -76,15 +93,25 @@ export function ExportModal({
     checkbox,
   } = useChecklist(
     listed.map((frame) => frame.id),
-    {
-      initial: () => (initialSelection.length ? initialSelection : frames.map((frame) => frame.id)),
-      limit: MAX_PDF_FRAMES,
-    },
+    { initial: () => (initialSelection.length ? initialSelection : frames.map((frame) => frame.id)), limit: pdfLimit },
   )
   const chosen = listed.filter((frame) => selected.has(frame.id))
   /* the server refuses a longer PDF: keep the checklist open until it fits */
-  const overPdfLimit = chosen.length > MAX_PDF_FRAMES
+  const overPdfLimit = paged && chosen.length > MAX_PDF_FRAMES
   const t = useT()
+  if (dialog) return <dialog.Dialog frames={dialog.frames} onClose={onClose} />
+
+  function pick(id: string) {
+    const picked = targets.find((item) => item.id === id)
+    if (picked && 'Dialog' in picked) {
+      // Always use the opening selection, even after clearing another checklist.
+      const selectedFrames = initialSelection.length
+        ? frames.filter((frame) => initialSelection.includes(frame.id))
+        : frames
+      trackExport(id, selectedFrames.length, 'export_modal')
+      setDialog({ Dialog: picked.Dialog, frames: selectedFrames })
+    } else setDestination(id)
+  }
 
   function queueSave(hex: string, write: () => Promise<boolean>) {
     colorSave.current = colorSave.current.then(async () => {
@@ -109,10 +136,17 @@ export function ExportModal({
       setWaitingForColors(false)
       if (failedColors.current.size) return
     }
-    trackExport(destination === 'print' ? 'print-pdf' : 'pdf', chosen.length, 'export_modal')
+    trackExport(destination === 'print' ? 'print-pdf' : destination, chosen.length, 'export_modal')
     if (destination === 'pdf') void downloadFramesPdf(chosen[0]!.canvasId, chosen)
     else if (destination === 'print') void downloadFramesPrintPdf(chosen[0]!.canvasId, chosen, print)
+    else if (target && 'format' in target) void downloadFrameExports(chosen, target.format)
+    else if (target && 'send' in target) void target.send(chosen)
     onClose()
+  }
+
+  function openIntegrations() {
+    onClose()
+    navigate('/integrations')
   }
 
   if (!frames.length) {
@@ -135,8 +169,9 @@ export function ExportModal({
       <SourcePicker
         title={t('tools.exportTitle')}
         lede={t('tools.exportLede')}
-        onPick={setDestination}
+        onPick={pick}
         sources={[
+          ...targets.filter((item) => item.first),
           {
             id: 'pdf',
             title: t('tools.exportPdfSource'),
@@ -149,18 +184,21 @@ export function ExportModal({
             blurb: t('panels.exportPrintSourceBlurb'),
             icon: <AppIcon brand="pdf" />,
           },
+          ...targets.filter((item) => !item.first),
         ]}
       />
     )
+  } else if (target?.connectStep) {
+    body = target.connectStep(() => setDestination(null), openIntegrations)
   } else {
-    const copy = checklistCopy(t, destination, chosen.length)
+    const copy = checklistCopy(t, destination, chosen.length, target)
     const checklist = (
       <>
         <SelectionBar
           className="mt-5"
           count={chosen.length}
           total={frames.length}
-          limit={MAX_PDF_FRAMES}
+          limit={pdfLimit}
           capped={capped}
           actions={
             <>

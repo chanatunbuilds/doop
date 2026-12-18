@@ -13,12 +13,19 @@ import { inspectElement } from './frameBridge'
 import { composeFrame } from './frameCompose'
 import { clipToFrame, cropRaster, frameSvg, rasterizeFrame, type ClipRect } from './frameRaster'
 import { useSyncExternalStore } from 'react'
-import { useStore } from './store'
+import { useStore, type NoticeDetails } from './store'
 import { t } from './i18n'
+import type { optionalFormats } from '../integrations/optionalFormats'
+import { formats } from '../integrations/formats'
+import type { ElementExportFormat } from './exportSettings'
 
-export type FrameExportFormat = 'png' | 'jpg' | 'svg'
-/** the formats with a pixel density, which the server can render too */
-type RasterFormat = Exclude<FrameExportFormat, 'svg'>
+type RasterFormat = 'png' | 'jpg'
+type WithFileFormats<T extends string> = ElementExportFormat | T
+export type FrameExportFormat = WithFileFormats<(typeof optionalFormats)[number]['id']>
+
+function fileFormat(id: string) {
+  return formats.find((format) => format.id === id)
+}
 
 /** One element inside a frame, by the selector the live document answers
  *  to; `name` is what the Layers panel calls it, for the file name. */
@@ -27,7 +34,12 @@ export interface ElementTarget {
   name: string
 }
 
-const FORMAT_LABEL: Record<FrameExportFormat, string> = { png: 'PNG', jpg: 'JPG', svg: 'SVG' }
+const FORMAT_LABEL: Record<string, string> = {
+  png: 'PNG',
+  jpg: 'JPG',
+  svg: 'SVG',
+  ...Object.fromEntries(formats.map((format) => [format.id, format.label])),
+}
 
 /* Blob URLs are revoked late: in the desktop shell the save panel opens
    before WebKit reads the blob, and the person may take a while to pick. */
@@ -139,8 +151,9 @@ async function tracked<T>(frameIds: readonly string[], run: () => Promise<T>): P
 
 /** `outcome` null: nothing to say — the desktop shell's save panel is the
  *  feedback, and it may yet be cancelled, so "ready" would be a claim. */
-function report(outcome: string | null, warnings?: string[]) {
-  const details = warnings?.length ? { title: t('panels.exportPrintDetails'), items: warnings } : undefined
+function report(outcome: string | null, warnings?: string[], downloads?: NoticeDetails['downloads'], kind?: string) {
+  const title = (kind && fileFormat(kind)?.details?.(t).title) || t('panels.exportPrintDetails')
+  const details = warnings?.length || downloads?.length ? { title, kind, items: warnings ?? [], downloads } : undefined
   const { notice, pushNotice } = useStore.getState()
   if (inFlight > 0) {
     const more = t('panels.exportingMore', { count: inFlight })
@@ -155,8 +168,8 @@ function report(outcome: string | null, warnings?: string[]) {
 /** `note`: something the person should hear with the outcome (a scale the
  *  frame was too big for). */
 type Fetched =
-  | { ok: true; blob: Blob; fileName: string; note?: string; warnings?: string[] }
-  | { ok: false; message: string }
+  | { ok: true; blob: Blob; fileName: string; warnings?: string[]; note?: string }
+  | { ok: false; message: string; /** set when the server asked us to wait (a 429) */ retryAfterMs?: number }
 
 /* the server's JPEG quality, so both paths agree */
 const JPG_QUALITY = 0.9
@@ -216,12 +229,12 @@ function serverRasterTarget(
 
 /** Render here first; the server's Chromium is the fallback. Use the scale
  *  of the renderer that produced the file for its name and download notice. */
-async function fetchExport(
-  frame: Frame,
-  format: FrameExportFormat,
-  wanted: number,
-  element?: ElementTarget,
-): Promise<Fetched> {
+async function fetchExport(frame: Frame, format: string, wanted: number, element?: ElementTarget): Promise<Fetched> {
+  if (format !== 'png' && format !== 'jpg' && format !== 'svg') {
+    const file = fileFormat(format)
+    if (!file || element) return { ok: false, message: t('panels.exportFailed', { label: format }) }
+    return fetchFile(file.url(frame.id), file.label, exportName(frame) + '.' + format)
+  }
   const clip = element ? await measureElement(frame, element.selector) : undefined
   if (clip === null) return { ok: false, message: t('panels.exportElementMissing') }
   if (format === 'svg') return svgExport(frame, element, clip)
@@ -231,7 +244,7 @@ async function fetchExport(
   if (!blob) {
     const target = serverRasterTarget(frame, format, scale, clip, element)
     scale = target.scale
-    const fetched = await fetchFile(target.url, FORMAT_LABEL[format], '')
+    const fetched = await fetchFile(target.url, FORMAT_LABEL[format] ?? format, '')
     if (!fetched.ok) return fetched
     fileName = element ? '' : fetched.fileName
     blob = fetched.blob
@@ -239,7 +252,7 @@ async function fetchExport(
       try {
         blob = await cropRaster(blob, target.clip, { scale, type: rasterType(format), quality: JPG_QUALITY })
       } catch {
-        return { ok: false, message: t('panels.exportFailed', { label: FORMAT_LABEL[format] }) }
+        return { ok: false, message: t('panels.exportFailed', { label: FORMAT_LABEL[format] ?? format }) }
       }
     }
   }
@@ -285,6 +298,13 @@ async function fetchFile(
 ): Promise<Fetched> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
+    if (res.status === 429) {
+      /* no header, or an unreadable one, means the server's default minute */
+      const header = res.headers.get('Retry-After')
+      const seconds = header?.trim() ? Number(header) : NaN
+      const retryAfterMs = (Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds, 60) : 60) * 1000
+      return { ok: false, message: await failureOf(res, label), retryAfterMs }
+    }
     if (!res.ok) return { ok: false, message: await failureOf(res, label) }
     let warnings: string[] = []
     try {
@@ -304,15 +324,32 @@ async function fetchFile(
   }
 }
 
-async function exportOutcome(fetched: Promise<Fetched>): Promise<{ text: string | null; warnings?: string[] }> {
+async function exportOutcome(
+  fetched: Promise<Fetched>,
+  keepDownload = false,
+): Promise<{ text: string | null; warnings?: string[]; downloads?: NoticeDetails['downloads'] }> {
   const result = await fetched
   if (!result.ok) return { text: result.message }
   if (!trySave(result.blob, result.fileName)) return { text: t('panels.exportSaveFailed', { name: result.fileName }) }
-  if (isDesktopShell() && !result.warnings?.length) return { text: result.note ?? null }
   const ready = t('panels.exportReady', { name: result.fileName })
-  return { text: result.note ? `${ready} · ${result.note}` : ready, warnings: result.warnings }
+  return {
+    text:
+      isDesktopShell() && !keepDownload && !result.warnings?.length
+        ? (result.note ?? null)
+        : result.note
+          ? `${ready} · ${result.note}`
+          : ready,
+    warnings: result.warnings,
+    downloads: keepDownload
+      ? [{ name: result.fileName, size: result.blob.size, save: () => saveBlob(result.blob, result.fileName) }]
+      : undefined,
+  }
 }
 
+/** Render and download a frame export, reporting through the canvas toast:
+ *  a spinner while the server renders (this can take several seconds),
+ *  then the outcome. Fired from surfaces that close on click, so the
+ *  toast in the store is the only place the result can land. */
 /** Save the frame's document as an .html file — the same text the raw editor
  *  shows, so a draft in progress exports as typed. Nothing to fetch, so it
  *  cannot fail the way the rendered exports can. */
@@ -321,10 +358,6 @@ export function downloadFrameHtml(frame: Frame, html = frame.html): void {
   saveBlob(new Blob([composeFrame(html)], { type: 'text/html;charset=utf-8' }), `${frame.name || 'frame'}.html`)
 }
 
-/** Render and download a frame export, reporting through the canvas toast:
- *  a spinner while the server renders (it can take several seconds), then
- *  the outcome. Fired from surfaces that close on click, so the toast in
- *  the store is the only place the result can land. */
 export async function downloadFrameExport(
   frame: Frame,
   format: FrameExportFormat,
@@ -353,10 +386,12 @@ async function downloadExport(
   element?: ElementTarget,
 ): Promise<void> {
   const outcome = await tracked([frame.id], () => {
-    useStore.getState().pushNotice(t('panels.exportingFormat', { label: FORMAT_LABEL[format] }), { busy: true })
-    return exportOutcome(fetchExport(frame, format, scale, element))
+    useStore
+      .getState()
+      .pushNotice(t('panels.exportingFormat', { label: FORMAT_LABEL[format] ?? format }), { busy: true })
+    return exportOutcome(fetchExport(frame, format, scale, element), !!fileFormat(format)?.details)
   })
-  report(outcome.text, outcome.warnings)
+  report(outcome.text, outcome.warnings, outcome.downloads, format)
 }
 
 /** Render frames of one canvas into a single PDF (a page per frame, in the
@@ -380,7 +415,7 @@ export async function downloadFramesPdf(canvasId: string, frames: readonly Frame
       return exportOutcome(fetchFile(framesPdfUrl(canvasId, frames), 'PDF', fallback, timeoutMs))
     },
   )
-  report(outcome.text, outcome.warnings)
+  report(outcome.text, outcome.warnings, outcome.downloads)
 }
 
 export interface PrintPdfOptions {
@@ -416,7 +451,91 @@ export async function downloadFramesPrintPdf(
       return exportOutcome(fetchFile(framesPrintPdfUrl(canvasId, frames, options), 'PDF', fallback, timeoutMs))
     },
   )
-  report(outcome.text, outcome.warnings)
+  report(outcome.text, outcome.warnings, outcome.downloads, 'print')
+}
+
+/* The server meters renders per minute; a batch that trips the limit
+   waits it out rather than dropping the rest. Two waits cover a batch of
+   any size the UI offers without stalling on a limit that never lifts. */
+const MAX_LIMIT_WAITS = 2
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** Render and download several frames one after another, so a batch never
+ *  races the server's export limit, and report once at the end. */
+export async function downloadFrameExports(
+  frames: Frame[],
+  format: FrameExportFormat,
+  scale = DEFAULT_EXPORT_SCALE,
+): Promise<void> {
+  const label = FORMAT_LABEL[format] ?? format
+  const details = fileFormat(format)?.details?.(t)
+  const { pushNotice } = useStore.getState()
+  if (!frames.length) return
+  let saved = 0
+  let lastFileName = ''
+  const failures: string[] = []
+  const warnings = new Set<string>()
+  const downloads: NonNullable<NoticeDetails['downloads']> = []
+  await tracked(
+    frames.map((frame) => frame.id),
+    async () => {
+      for (const [index, frame] of frames.entries()) {
+        const step = t('panels.exportingFormat', {
+          label: frames.length > 1 ? `${label} ${index + 1}/${frames.length}` : label,
+        })
+        pushNotice(step, { busy: true })
+        let waits = 0
+        for (;;) {
+          const result = await fetchExport(frame, format, scale)
+          if (result.ok) {
+            if (trySave(result.blob, result.fileName)) {
+              lastFileName = result.fileName
+              saved += 1
+              if (details)
+                downloads.push({
+                  name: result.fileName,
+                  size: result.blob.size,
+                  save: () => saveBlob(result.blob, result.fileName),
+                })
+              for (const warning of result.warnings ?? []) warnings.add(warning)
+            } else failures.push(t('panels.exportSaveFailed', { name: result.fileName }))
+            break
+          }
+          if (result.retryAfterMs === undefined || waits >= MAX_LIMIT_WAITS) {
+            failures.push(result.message)
+            break
+          }
+          waits += 1
+          pushNotice(t('tools.exportWait', { label, seconds: Math.ceil(result.retryAfterMs / 1000) }), { busy: true })
+          await delay(result.retryAfterMs)
+        }
+      }
+    },
+  )
+  if (failures.length) {
+    report(
+      `${t('tools.exportSaved', { label, saved, total: frames.length })} — ${failures[0]}`,
+      [...warnings],
+      downloads,
+      format,
+    )
+  } else if (warnings.size || downloads.length) {
+    report(
+      details ? details.ready(saved) : t('tools.exportSaved', { label, saved, total: frames.length }),
+      [...warnings],
+      downloads,
+      format,
+    )
+  } else if (isDesktopShell()) {
+    report(null)
+  } else {
+    report(
+      frames.length === 1
+        ? t('panels.exportReady', { name: lastFileName })
+        : t('tools.exportSaved', { label, saved, total: frames.length }),
+    )
+  }
 }
 
 /** Render the frame and put the PNG itself on the clipboard, reporting

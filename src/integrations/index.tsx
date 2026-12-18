@@ -1,4 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
+import type { Frame } from '../../shared/types'
+import type { FrameExportFormat } from '../lib/frameExport'
 import type { IntegrationsStatus } from '../lib/api'
 import type { ImportSource } from '../components/ImportSources'
 import { optionalIntegrations } from './optionalIntegrations'
@@ -12,6 +14,31 @@ import { storybookIntegration } from './storybook'
  * The pages enumerate clientIntegrations, including any optional entries
  * supplied during setup.
  */
+
+export interface ExportChecklist {
+  icon: ReactNode
+  title: string
+  lede: string
+  note?: string
+  action: string
+}
+
+/** The two export pickers share a destination. A dialog takes the original
+ *  selection directly. Otherwise Export asks for a checklist first. */
+export type ExportTarget = ImportSource & {
+  first?: boolean
+  frameTitle(count: number): string
+  frameHint: string
+  frameLede?: string
+  disabledRow?(openIntegrations: () => void): ReactNode
+  connectStep?(back: () => void, openIntegrations: () => void): ReactNode
+} & (
+    | { Dialog: ComponentType<{ frames: Frame[]; onClose(): void }> }
+    | ({ checklist(count: number): ExportChecklist } & (
+        | { format: FrameExportFormat }
+        | { send(frames: Frame[]): Promise<void> }
+      ))
+  )
 
 export interface SettingsCardProps {
   status: IntegrationsStatus

@@ -32,13 +32,14 @@ const defaults = {
   exportPdfSource: 'PDF document',
   exportPdfSourceBlurb: 'One vector page per frame, text stays selectable.',
   exportLede: 'Choose a document type, then select the frames to export.',
-  canvasExportTitle: panels.exportPdfTitle,
+  exportWait: 'Retrying {label} export in {seconds} s…',
+  exportSaved: 'Saved {saved}/{total} {label} files',
   frameExportLede: panels.frameExportLede,
   planImport: plans.freeImport,
   planExport: plans.freeExport,
   planRowImportTools: '',
   planRowExportTools: '',
-}
+} as const
 
 /** The source catalog, one namespace per area of the app. */
 export const en = {
