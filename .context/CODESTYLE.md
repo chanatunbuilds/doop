@@ -113,7 +113,7 @@ string. A new attribute gets its entry there first. Spelled out on purpose: test
 
 - `.husky/pre-commit` runs `bunx lint-staged`.
 - `*.{ts,tsx,js}` -> `oxlint --type-aware`, then `oxfmt`.
-- `*.{mjs,mts,json,jsonc,css,md,html,yml,yaml}` -> `oxfmt`.
+- `*.{json,css,md,html}` -> `oxfmt`.
 
 ## Commits
 

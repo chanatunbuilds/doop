@@ -81,8 +81,9 @@ visit measurements, the watch has no percentage to compare. Click counts use all
 including those outside the most frequent labels.
 
 - For an enabled, complete watch, `nextRunAt` schedules a check every 15 minutes. A suspended owner's
-  scheduled check skips the read. A failed read is logged and retried at the next interval. It creates
-  no run history entry.
+  scheduled check skips the read. Failed reads retry at the next interval. A missing or rejected
+  connection shows one Reconnect warning in the run history until the next successful reading.
+  The warning does not start a workflow or count toward its waiting window.
 - The scheduler starts a run only when the reading exceeds the threshold. Equality does not count.
   A high reading can trigger again after the window passes, even if it never fell below the threshold.
 - Any run started in the preceding window, including a manual run, suppresses the next automatic

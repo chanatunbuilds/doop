@@ -9,8 +9,8 @@ page: [INDEX.md](INDEX.md).
 - With the default compact storage, the inspector and
   agent tools can submit typed edits on every canvas through `server/canvasWrites.ts`. Both owners check the
   observed frame, definition, instance and operation-specific baseline against compact HTML.
-  A literal empty string and inheritance are distinct. Agents use `inspect_instances` for the
-  current binding and submit the guarded field through `update_instances`. Retry an uncertain
+  A literal empty string and inheritance are distinct. Agents call `get_frame` with `inspect_instances`
+  to read the current binding and submit the guarded field through `update_instances`. Retry an uncertain
   result with the same request ID. Resolve a conflict from a fresh inspection. The editor
   retains refused drafts in the current session. The legacy instance route remains available. See
   `tests/components.browser.test.ts` and `tests/support/agentPropertyEdit.ts`.
