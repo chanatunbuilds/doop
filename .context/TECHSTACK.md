@@ -1980,6 +1980,11 @@
   (`server/accountDeletion.ts`) deletes canvases only that user could reach and leaves the rest.
   Tests: `accountDeletion.test.ts`, `deleteAccount.test.tsx`.
 
+- Onboarding (`shared/onboarding.ts`, `server/onboarding.ts`, `src/hooks/use-onboarding.ts`)
+  asks once on Home or the first canvas. People can skip both questions and edit the answers in
+  Settings. `GET` and `PUT /api/me/onboarding` read and save the current account's answers in
+  `onboarding_profiles`. Account deletion removes the row. When analytics is configured, saving
+  sends `onboarding_completed` with the selected role and intent and any skipped steps.
 - Sign-in policy (`shared/instanceSettings.ts`, `server/instanceSettings.ts`): instance admins set,
   in Admin → Sign-in, whether visitors may sign up with email and password (off hides the form and
   the `/api/auth/*` mount refuses `sign-up/email` with `SIGNUP_DISABLED`; existing accounts still

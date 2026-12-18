@@ -28,6 +28,7 @@ import type { CustomProviderConfig, CustomProviderKind } from '../../shared/cust
 import type { NotificationPrefs, NotificationSettings } from '../../shared/notifications'
 import type { WebhookDeliveryResult, WebhookEventType, WebhookInfo } from '../../shared/webhooks'
 import type { AgentFeedbackKind, AgentFeedbackReport } from '../../shared/agentFeedback'
+import type { OnboardingAnswers, OnboardingProfile } from '../../shared/onboarding'
 import type { ProductFeedbackInput } from '../../shared/productFeedback'
 import type {
   ApprovalPolicy,
@@ -659,6 +660,9 @@ export const api = {
     req<NotificationSettings>('/api/notifications', { method: 'PUT', body: JSON.stringify(prefs) }),
   sendProductFeedback: (feedback: ProductFeedbackInput) =>
     req<{ ok: true }>('/api/product-feedback', { method: 'POST', body: JSON.stringify(feedback) }),
+  onboarding: () => req<{ profile: OnboardingProfile | null }>('/api/me/onboarding'),
+  saveOnboarding: (answers: OnboardingAnswers) =>
+    req<{ profile: OnboardingProfile }>('/api/me/onboarding', { method: 'PUT', body: JSON.stringify(answers) }),
   imageDescriptions: () => req<ImageDescriptionPreference>('/api/image-descriptions'),
   setImageDescriptions: (mode: ImageDescriptionMode) =>
     req<ImageDescriptionPreference>('/api/image-descriptions', { method: 'PUT', body: JSON.stringify({ mode }) }),

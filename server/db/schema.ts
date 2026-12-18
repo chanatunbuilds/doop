@@ -1187,7 +1187,7 @@ export const localAgentPreferences = pgTable('local_agent_preferences', {
   effort: text('effort'),
 })
 
-/** An existing onboarding response, including skipped questions. */
+/** One row per account after the onboarding survey was answered or skipped. */
 export const onboardingProfiles = pgTable('onboarding_profiles', {
   userId: text('user_id').primaryKey(),
   role: text('role'),

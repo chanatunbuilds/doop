@@ -23,6 +23,7 @@ import { community } from './community'
 import { admin } from './admin'
 import { ui } from './ui'
 import { components } from './components'
+import { onboarding } from './onboarding'
 import { actions } from './actions'
 import { plans } from './plans'
 import { folders } from './folders'
@@ -52,6 +53,7 @@ export const zhCN: Catalog = {
   admin,
   ui,
   components,
+  onboarding,
   actions,
   plans,
   folders,

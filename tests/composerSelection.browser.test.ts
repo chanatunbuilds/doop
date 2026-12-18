@@ -48,6 +48,9 @@ describe.skipIf(!findBrowserPath())('prompting with a frame selection', () => {
        only ::1 on Linux, and Node's fetch of `localhost` goes to 127.0.0.1. The session cookie is
        the host's, whatever the port, so the page on the web server still carries it. */
     const owner = await new Client(server).signUp('scope@test.dev', 'Scope Tester')
+    /* a fresh account is asked the onboarding questions over its first canvas,
+       and that modal's overlay would take the first click meant for a layer row */
+    await owner.put('/api/me/onboarding', { role: null, intent: null })
     const canvas = await (await owner.post('/api/canvases', { name: 'Scope test' })).json()
     const ids: string[] = []
     for (const name of ['Home', 'Pricing', 'Account', 'Unselected']) {

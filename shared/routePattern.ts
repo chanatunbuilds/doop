@@ -180,6 +180,7 @@ const ROUTES = [
   '/api/me',
   '/api/me/avatar',
   '/api/me/events',
+  '/api/me/onboarding',
   '/api/model-account',
   '/api/model-account/:id',
   '/api/model-account/anthropic-key',
