@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ENV_KEYS, env, reloadEnv } from '../server/env.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
@@ -104,8 +104,11 @@ describe('server/env.ts', () => {
     expect(() => (env as unknown as Record<string, unknown>).MCP_UPLOAD_PER_MIN).toThrow(/MCP_UPLOAD_PER_MIN/)
   })
 
-  it('documents every declared variable in .env.example', () => {
-    const example = ['../.env.example'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n')
+  it('documents every declared variable in the environment examples', () => {
+    const extra = new URL('../addons/.env.private.example', import.meta.url)
+    const example =
+      readFileSync(new URL('../.env.example', import.meta.url), 'utf8') +
+      (existsSync(extra) ? '\n' + readFileSync(extra, 'utf8') : '')
     const documented = new Set([...example.matchAll(/^#?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]))
     expect(ENV_KEYS.filter((key) => !documented.has(key))).toEqual([])
   })
