@@ -36,8 +36,8 @@ const defaults = {
   exportWait: 'Nova tentativa de exportar {label} em {seconds} s…',
   exportSaved: 'Arquivos {label} salvos: {saved}/{total}',
   frameExportLede: panels.frameExportLede,
-  planImport: plans.freeImport,
-  planExport: plans.freeExport,
+  planImport: plans.rowImportWeb,
+  planExport: plans.rowExportFiles,
   planRowImportTools: '',
   planRowExportTools: '',
 }

@@ -36,8 +36,8 @@ const defaults = {
   exportWait: '{seconds} 秒后重试导出 {label}…',
   exportSaved: '已保存 {saved}/{total} 个 {label} 文件',
   frameExportLede: panels.frameExportLede,
-  planImport: plans.freeImport,
-  planExport: plans.freeExport,
+  planImport: plans.rowImportWeb,
+  planExport: plans.rowExportFiles,
   planRowImportTools: '',
   planRowExportTools: '',
 }
