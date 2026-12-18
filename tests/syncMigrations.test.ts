@@ -16,6 +16,8 @@ const migrations = readMigrationFiles({ migrationsFolder })
 const preActor = [19, 44, 45, 59, 64, 76, 77, 78]
 const cases = [
   { version: '0017', time: 1789786843578, end: 17, omit: [] },
+  { version: '0045', time: 1793826097552, end: 46, omit: [19, 44, 45] },
+  { version: '0046', time: 1793924448927, end: 46, omit: [19, 44, 45] },
   { version: '0074', time: 1797032518843, end: 79, omit: preActor },
   { version: '0076', time: 1797578052274, end: 88, omit: [19, 44, 45, 64, 83] },
   { version: '0087', time: 1797521496130, end: 87, omit: [] },
@@ -32,6 +34,23 @@ it.each(cases)(
       await client.query("INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES ('baseline',$1)", [time])
       for (const [i, migration] of migrations.slice(0, end + 1).entries()) {
         if (!omit.includes(i)) await client.exec(migration.sql.join('\n'))
+      }
+      // These releases predate the combined migration. Neither had feedback.runner.
+      const partialRunner = version === '0045' || version === '0046'
+      if (partialRunner) {
+        await client.exec(`
+          ALTER TABLE tasks ADD COLUMN runner text;
+          INSERT INTO model_accounts (user_id, kind, connected_at, updated_at) VALUES ('existing', 'first', 1, 1)
+        `)
+        if (version === '0046')
+          await client.exec(`
+            CREATE TABLE agent_defaults (user_id text PRIMARY KEY, provider text NOT NULL, updated_at bigint NOT NULL);
+            ALTER TABLE model_accounts DROP CONSTRAINT model_accounts_pkey;
+            ALTER TABLE model_accounts ADD CONSTRAINT model_accounts_user_id_kind_pk PRIMARY KEY (user_id, kind);
+            ALTER TABLE model_accounts ADD COLUMN enabled boolean DEFAULT true NOT NULL;
+            UPDATE model_accounts SET enabled = false;
+            INSERT INTO agent_defaults VALUES ('existing', 'first', 1)
+          `)
       }
       await client.exec(`
         INSERT INTO local_agent_preferences (user_id, enabled, model) VALUES ('existing', true, 'default');
@@ -57,6 +76,21 @@ it.each(cases)(
         await migrate(db, { migrationsFolder })
       }
 
+      if (partialRunner) {
+        await client.exec(`
+          SELECT runner FROM tasks;
+          SELECT runner FROM feedback;
+          INSERT INTO model_accounts (user_id, kind, connected_at, updated_at) VALUES ('existing', 'second', 2, 2)
+          ON CONFLICT (user_id, kind) DO NOTHING
+        `)
+        expect((await client.query('SELECT kind, enabled FROM model_accounts ORDER BY kind')).rows).toEqual([
+          { kind: 'first', enabled: version === '0045' },
+          { kind: 'second', enabled: true },
+        ])
+        expect((await client.query('SELECT user_id, provider FROM agent_defaults')).rows).toEqual(
+          version === '0046' ? [{ user_id: 'existing', provider: 'first' }] : [],
+        )
+      }
       expect((await client.query('SELECT user_id, enabled FROM local_agent_preferences')).rows).toEqual([
         { user_id: 'existing', enabled: true },
       ])
