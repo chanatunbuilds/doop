@@ -1026,11 +1026,19 @@
 
 ## 3. Data and Persistence
 
+- Canvas actors are optional. The server grants role-scoped WebSocket access for eligible
+  canvases and revokes sockets when access changes. The actor owns frame and component writes
+  and keeps retry receipts. The app database tracks ownership and access through
+  migration 0075. See [the setup and rollback steps](../README.md#optional-canvas-actors).
+- Actor code imports only shared modules, its own modules and runtime dependencies.
+  Generate its SQLite migrations with `bun run actors:migrations` and regenerate the client with
+  `bun run actors:generate` after changing the contract. CI checks the output and exercises a
+  local runtime with an isolated data directory.
 - PostgreSQL 16 (`postgres:16-alpine` in `docker-compose.yml`) - primary database.
 - drizzle-orm 0.45.4 + drizzle-kit - schema in `server/db/schema.ts` and
   `server/db/auth-schema.ts`; migrations generated via `npx drizzle-kit generate` into
   `server/db/migrations`, applied at boot by `server/db/index.ts` (never by drizzle-kit itself).
-- `@electric-sql/pglite` 0.6.1 (PostgreSQL 19) - embedded Postgres so `bun run dev` works with zero
+- `@electric-sql/pglite` 0.6.3 (PostgreSQL 19) - embedded Postgres so `bun run dev` works with zero
   external services, kept in `./data/pg`. Production is PostgreSQL 16, so nothing may rely on what
   only 19 does. A directory PGlite 0.5 wrote is PostgreSQL 18, which 0.6 cannot open, so
   `initDb` upgrades it first (`server/db/pgliteUpgrade.ts`): the 0.5 engine

@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 import type { CanvasRole } from '../shared/canvasRole'
 import type { Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
+import { fixtureUrl, pagePerTest, waitForFrameZoom } from './browser'
 
 declare global {
   interface Window {
@@ -88,25 +88,12 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
 
   async function seedShapes(frames: Frame[]) {
     await page.evaluate((frames) => window.canvasClipboardHarness.seed(frames), frames)
-    // While Chromium sharpens the new frames, a click on the title can hit the canvas.
-    await page.waitForFunction(
-      (count) => {
-        const stage = document.querySelector<HTMLElement>('.stage')!
-        const density = Math.ceil(Number(stage.style.getPropertyValue('--zoom')))
-        const docs = [...document.querySelectorAll<HTMLIFrameElement>('iframe[data-doop-frame]')]
-        return (
-          docs.length === count &&
-          docs.every((el) => Number(el.style.zoom || 1) === density) &&
-          !stage.matches(':active-view-transition')
-        )
-      },
-      { timeout: 10_000 },
-      frames.length,
-    )
+    await waitForFrameZoom(page, frames.length)
   }
 
   /* the frame's name at its left end, clear of a picked element's rotate zones */
   async function clickFrameTitle(button: 'left' | 'right' = 'left') {
+    await waitForFrameZoom(page, await page.evaluate(() => window.canvasClipboardHarness.frames().length))
     await page.click('[data-frame-title]', { button, offset: { x: 4, y: 9 } })
   }
 
@@ -484,6 +471,38 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
     expect(await count('#other')).toBe(1)
     expect(await count('section')).toBe(1)
   })
+
+  it.each(['c', 'x'] as const)(
+    'takes both Shift-clicked canvas shapes with Ctrl+%s after the click delay',
+    async (key) => {
+      const shapes = ['blue', 'orange'].map((name, i) => ({
+        ...FRAME,
+        id: name,
+        name,
+        x: i * 180,
+        width: 100,
+        height: 100,
+        html: `<body data-doop-canvas-element="true" style="margin:0"><div data-doop-drawing="rect" style="width:100px;height:100px;background:${name}"></div></body>`,
+      }))
+      await seedShapes(shapes)
+      const click = async (name: string) => {
+        const frame = await page.waitForSelector(`iframe[title="${name}"]`)
+        await (await frame!.contentFrame())!.waitForSelector('[data-doop-drawing]')
+        const box = (await frame!.boundingBox())!
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      }
+      await click(key === 'c' ? 'blue' : 'orange')
+      await page.keyboard.down('Shift')
+      await click(key === 'c' ? 'orange' : 'blue')
+      await page.keyboard.up('Shift')
+      // Let both clicks pass the 250 ms double-click window before copying.
+      await new Promise((resolve) => setTimeout(resolve, 450))
+      await chord(key)
+      await chord('v')
+      await expect.poll(() => created.map((f) => f.html!).sort()).toEqual(shapes.map((f) => f.html).sort())
+      expect(deleted.sort()).toEqual(key === 'x' ? ['blue', 'orange'] : [])
+    },
+  )
 
   it('cuts a selected frame and pastes it as a new frame', async () => {
     await clickFrameTitle()

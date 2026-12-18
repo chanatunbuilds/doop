@@ -113,6 +113,12 @@ describe('usesFamily', () => {
     expect(usesFamily('h1{font: italic 700 24px/1.2 Brand   Sans, serif}', 'Brand Sans')).toBe(true)
   })
 
+  it('finds a family whatever its case, its words apart by any whitespace', () => {
+    expect(usesFamily('h1{font-family:"BRAND\n\tSANS"}', 'Brand Sans')).toBe(true)
+    expect(usesFamily('h1{font-family:brand\n  sans, serif}', 'Brand Sans')).toBe(true)
+    expect(usesFamily('h1{font-family:"Brand Serif"}', 'Brand Sans')).toBe(false)
+  })
+
   it('does not match a longer family that starts with the name', () => {
     expect(usesFamily('h1{font-family:"Brand Sans Mono"}', 'Brand Sans')).toBe(false)
     expect(usesFamily('h1{font-family:Brand Sans Mono}', 'Brand Sans')).toBe(false)

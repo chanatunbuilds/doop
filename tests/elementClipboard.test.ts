@@ -57,7 +57,7 @@ const shape: Frame = {
 describe('standalone element copy', () => {
   beforeEach(() => {
     createFrame.mockClear()
-    useStore.setState({ stalePages: {} })
+    useStore.setState({ pendingFrames: {} })
     useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames: [frame, shape], createdAt: 0, updatedAt: 0 })
   })
 
@@ -95,7 +95,7 @@ describe('standalone element copy', () => {
 
   it.each(['locked', 'hidden', 'loading'])('pastes onto the canvas when the target is %s', (condition) => {
     copyFrames([shape])
-    if (condition === 'loading') useStore.getState().setPageStale(useStore.getState().activePageId!)
+    if (condition === 'loading') useStore.setState({ pendingFrames: { [frame.id]: true } })
     else useStore.getState().patchFrameLocal(frame.id, { [condition]: true })
     pasteFrameClip('c', frame)
     expect(useStore.getState().canvas!.frames[0]!.html).toBe(frame.html)

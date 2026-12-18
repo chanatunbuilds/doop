@@ -1,18 +1,26 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { PRUNE_DEADLINE_MS, pruneCssInDocument } from '../server/cssPrune.ts'
 import { findBrowserPath } from '../server/screenshot.ts'
-import { pagePerTest } from './browser.ts'
+import { openBrowser, type TestBrowser } from './browser.ts'
 
 /* The pruner runs inside Chromium and leans on its CSS parser, so it is
    tested in the real thing rather than against a DOM emulation. Skipped where
-   no browser is installed. */
+   no browser is installed. One page for the file rather than one per test:
+   every test only evaluates the pruner against a document set afresh before
+   it, the pruner takes the sheet it adds out again, and the next document
+   drops whatever fonts the last one started loading. */
 describe.skipIf(!findBrowserPath())('unused CSS pruning', () => {
-  const pages = pagePerTest()
+  let browser: TestBrowser
   let page: Page
 
+  beforeAll(async () => {
+    browser = await openBrowser()
+    page = await browser.newPage()
+  }, 60_000)
+  afterAll(() => browser?.close())
+
   beforeEach(async () => {
-    page = await pages.open()
     await page.setContent(
       '<!doctype html><html><head></head><body><div class="used"><ul><li>one</li></ul><a href="#">link</a></div><p style="font-family: Inline">inline</p></body></html>',
     )

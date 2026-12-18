@@ -11,6 +11,7 @@ import {
   svgMarkupOf,
 } from '../lib/frameClipboard'
 import { deleteSelection } from '../lib/layerEdits'
+import { linkedLayers } from '../lib/layerTargets'
 import {
   writePickedClipboard,
   hasElementClip,
@@ -106,6 +107,7 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
           const live = useStore.getState()
           if (!active || live.canvas?.id !== canvasId || !canEditOpenCanvas(live)) return
           if (live.activePageId !== state.activePageId) return
+          if (frame && picked && linkedLayers(frame, pickedSelectors(state)) === 'internal') return
           if (hasElementClip()) {
             if (!frame) {
               pasteLayersOnCanvas(canvasId)

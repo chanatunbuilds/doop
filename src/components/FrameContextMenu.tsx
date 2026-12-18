@@ -32,6 +32,16 @@ import { FrameHistoryModal } from './FrameHistoryModal'
 import { trackPngCopy } from '../lib/exportEvents'
 import { copyElementLink, type LinkTarget } from '../lib/elementLink'
 
+async function copyImageUrl(frame: Frame) {
+  const notify = useStore.getState().pushNotice
+  try {
+    await navigator.clipboard.writeText(`${location.origin}/i/${frame.id}.png?scale=2`)
+    notify(translate('stage.imageUrlCopied'))
+  } catch (err) {
+    notify(errorMessage(err, translate('stage.copyImageUrlFailed')))
+  }
+}
+
 /** "Set as thumbnail" (or back to the default): shown at once, put back if the save fails. */
 async function setThumbnail(frame: Frame, picked: boolean) {
   const s = useStore.getState()
@@ -46,16 +56,6 @@ async function setThumbnail(frame: Frame, picked: boolean) {
     if (current.canvas?.id === frame.canvasId && (current.canvas.thumbnailFrameId ?? null) === next)
       current.setThumbnailLocal(before)
     s.pushNotice(errorMessage(err, translate('stage.thumbnailFailed')))
-  }
-}
-
-async function copyImageUrl(frame: Frame) {
-  const notify = useStore.getState().pushNotice
-  try {
-    await navigator.clipboard.writeText(`${location.origin}/i/${frame.id}.png?scale=2`)
-    notify(translate('stage.imageUrlCopied'))
-  } catch (err) {
-    notify(errorMessage(err, translate('stage.copyImageUrlFailed')))
   }
 }
 

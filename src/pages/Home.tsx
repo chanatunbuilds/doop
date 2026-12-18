@@ -13,7 +13,9 @@ import { isResidentLimit } from '../components/TeamAllowance'
 import { canvasNameFromPrompt, draftsCardTitle, type DraftCount } from '../lib/homePrompt'
 import { currentRunnerPick } from '../lib/runnerPick'
 import { AgentTile } from '../components/AgentIcon'
-import { AppRail, railLayout, scopeParts, type HomeScope } from '../components/AppRail'
+import { AppRail, railLayout, scopeParts } from '../components/AppRail'
+import { isHomeScope, type HomeScope } from '../../shared/homeScope'
+import { useUrlParam } from '../hooks/use-url-param'
 import {
   FolderNameModal,
   FolderShareModal,
@@ -77,9 +79,6 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
 import { prefetchWorkspace } from '../lib/workspaceCache'
 import { pressedKey } from '../lib/keys'
 
-/** the three fixed views, one workspace (`ws:<id>`), or one of its folders (`ws:<id>/<folderId>`) */
-type Scope = HomeScope
-
 /** how the list is ordered; the default is what the server already sends */
 type Sort = 'updated' | 'name' | 'created'
 const SORT_LABELS: Record<Sort, PlainMessageKey> = {
@@ -89,7 +88,7 @@ const SORT_LABELS: Record<Sort, PlainMessageKey> = {
 }
 const isSort = (value: string): value is Sort => Object.hasOwn(SORT_LABELS, value)
 
-function workspaceOf(scope: Scope): string | undefined {
+function workspaceOf(scope: HomeScope): string | undefined {
   return scopeParts(scope).workspaceId
 }
 
@@ -98,10 +97,7 @@ export function Home() {
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
   /* an empty list is an answer too: someone removed from their last workspace */
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false)
-  const [scope, setScope] = useState<Scope>(() => {
-    const wanted = new URLSearchParams(location.search).get('scope')
-    return wanted === 'mine' || wanted === 'shared' || wanted?.startsWith('ws:') ? (wanted as Scope) : 'all'
-  })
+  const [scope, setScope] = useUrlParam('scope', { defaultValue: 'all', validate: isHomeScope })
   const [sort, setSort] = useState<Sort>('updated')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [shareCanvas, setShareCanvas] = useState<ClientCanvas | null>(null)
@@ -132,11 +128,9 @@ export function Home() {
   const t = useT()
 
   useEffect(() => {
-    /* the rail on another page sends people here with a scope or a request
-       in the URL; it comes off once read so a reload does not replay it */
+    /* Only the request to create a workspace is a one-off. */
     const url = new URL(location.href)
-    if (url.searchParams.has('scope') || url.searchParams.has('workspace')) {
-      url.searchParams.delete('scope')
+    if (url.searchParams.get('workspace') === 'new') {
       url.searchParams.delete('workspace')
       history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
     }
@@ -277,7 +271,9 @@ export function Home() {
       posthog.capture('folder_deleted')
       showToast(t('folders.deleted'))
       if (scopeParts(scope).folderId === folder.id)
-        setScope(folder.parentId ? `ws:${folder.workspaceId}/${folder.parentId}` : `ws:${folder.workspaceId}`)
+        setScope(folder.parentId ? `ws:${folder.workspaceId}/${folder.parentId}` : `ws:${folder.workspaceId}`, {
+          replace: true,
+        })
       loadFolders(folder.workspaceId)
     } catch (error) {
       showToast(errorMessage(error, t('folders.deleteFailed')))
@@ -388,20 +384,12 @@ export function Home() {
       live = false
     }
   }, [scopedWorkspace])
-  /* a folder that vanished (deleted, or no longer shared) drops the view to its workspace */
-  const folderGone = !!scopedFolder && !!folderList && !currentFolder
-  const [seenFolderGone, setSeenFolderGone] = useState(false)
-  if (folderGone !== seenFolderGone) {
-    setSeenFolderGone(folderGone)
-    if (folderGone && scopedWorkspace) setScope(`ws:${scopedWorkspace}`)
-  }
-  /* a workspace that vanished (deleted, or left) drops the view back to all */
-  const scopeGone = !!scopedWorkspace && workspacesLoaded && !currentWorkspace
-  const [seenScopeGone, setSeenScopeGone] = useState(false)
-  if (scopeGone !== seenScopeGone) {
-    setSeenScopeGone(scopeGone)
-    if (scopeGone) setScope('all')
-  }
+  /* Wait for the lists before giving up on a link. Back must not reopen a vanished folder. */
+  useEffect(() => {
+    if (!scopedWorkspace || !workspacesLoaded) return
+    if (!currentWorkspace) setScope('all', { replace: true })
+    else if (scopedFolder && folderList && !currentFolder) setScope(`ws:${scopedWorkspace}`, { replace: true })
+  }, [scopedWorkspace, workspacesLoaded, currentWorkspace, scopedFolder, folderList, currentFolder, setScope])
 
   const visible = useMemo(() => {
     const { workspaceId: ws, folderId } = scopeParts(scope)
@@ -705,9 +693,6 @@ export function Home() {
                     >
                       <FrameThumb frameId={c.previewFrameId} fit={c.fitPreview} />
                       <span className="min-w-0 flex-1 truncate text-body font-medium">{c.name}</span>
-                      <span className="hidden w-[82px] flex-none text-caption text-ink-faint sm:block">
-                        {t('home.frames', { count: c.frameCount })}
-                      </span>
                       <span className="hidden w-[72px] flex-none xs:flex">
                         <PeopleStack canvas={c} />
                       </span>
@@ -877,7 +862,7 @@ export function Home() {
         confirmLabel={t('home.deleteConfirm')}
         destructive
         onConfirm={() => {
-          if (deleteCanvas) remove(deleteCanvas.id, reload)
+          if (deleteCanvas) remove(deleteCanvas.id, reload, () => showToast(t('home.deleteFailed')))
           setDeleteCanvas(null)
         }}
       />
@@ -888,7 +873,7 @@ export function Home() {
   )
 }
 
-function remove(id: string, done: () => void) {
+function remove(id: string, done: () => void, failed: () => void) {
   api
     .deleteCanvas(id)
     .then(() => {
@@ -896,7 +881,10 @@ function remove(id: string, done: () => void) {
       /* a deleted canvas has no tab to come back to (desktop shell) */
       closeTab(id, location.pathname)
     })
-    .catch(console.error)
+    .catch((err: unknown) => {
+      console.error(err)
+      failed()
+    })
     .finally(done)
 }
 

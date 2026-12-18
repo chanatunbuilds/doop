@@ -12,6 +12,18 @@ export type Snapshot = Pick<
 
 export type Entry =
   | {
+      type: 'property'
+      canvasId: string
+      frameId: string
+      instanceId: string
+      /** A key edits or resets one part, null covers a whole reset, swap or detach. Omitted for a property. */
+      part?: string | null
+      /** Other parts sharing this receipt must also be unlocked for undo and redo. */
+      others?: { instanceId: string; part: string }[]
+      targetRequestId: string
+      requestId?: string
+    }
+  | {
       type: 'pages'
       canvasId: string
       before: CanvasPageInfo[]
@@ -41,7 +53,7 @@ export type Entry =
   | { type: 'stack'; canvasId: string; before: StackWrite[]; after: StackWrite[] }
   /* a ruler guide added (before null), moved, or removed (after null) */
   | { type: 'guide'; canvasId: string; before: CanvasGuide | null; after: CanvasGuide | null }
-  /* a page's canvas colour set (after), changed or cleared (after null) */
+  /* a page's canvas color set (after), changed or cleared (after null) */
   | { type: 'page-background'; canvasId: string; pageId: string; before: string | null; after: string | null }
   | { type: 'delete'; frameId: string; snapshot: Snapshot; version?: number }
   /* Destination first, then source removal; reverse that order on undo so

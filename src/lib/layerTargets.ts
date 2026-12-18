@@ -1,7 +1,34 @@
 import type { Frame } from '../../shared/types'
 import { isCanvasElementHtml } from '../../shared/canvasPreview'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
-import { buildLayerTree, isElementLocked } from './layers'
+import { buildLayerTree, isElementLocked, readDocument, type DropTarget } from './layers'
+import { useStore } from './store'
+
+/** A placement can move or be deleted as a whole. A layer inside one,
+ * including a nested instance root, belongs to its enclosing component.
+ * Check every member before applying any part of a mixed selection. */
+export function linkedLayers(frame: Pick<Frame, 'html'>, selectors: readonly string[]) {
+  if (!useStore.getState().canvas?.propertyWriter || !frame.html.includes(DOOP_ATTR.instance)) return
+  const doc = readDocument(frame.html)
+  const marker = '[' + DOOP_ATTR.instance + ']'
+  let root = false
+  for (const selector of selectors) {
+    try {
+      const el = doc.querySelector(selector)
+      if (!el || el.parentElement?.closest(marker)) return 'internal'
+      if (el.matches(marker)) root = true
+    } catch {
+      // A transient live selector may not resolve in the saved document.
+      return 'internal'
+    }
+  }
+  return root ? 'root' : undefined
+}
+
+export function linkedDrop(frame: Pick<Frame, 'html'>, target: DropTarget): boolean {
+  const scope = linkedLayers(frame, [target.selector])
+  return scope === 'internal' || (scope === 'root' && target.place === 'inside')
+}
 
 /** A locked layer, or one inside a locked box, takes no edits from the stage
  *  or the rail: it can be selected in the Layers panel (so it can be

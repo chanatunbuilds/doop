@@ -2,7 +2,7 @@ import { writeCanvasClipboard } from './canvasClipboard'
 import { prepareCaptureStyles } from './captureStyleAssets'
 import type { Frame } from '../../shared/types'
 import { buildLayerTree, elementsHtml, insertElements, isElementLocked, replaceElementsWith } from './layers'
-import { isStandalonePick, saveFrameHtml, standaloneDocument, standaloneSelector } from './layerEdits'
+import { isStandalonePick, linkedLayers, saveFrameHtml, standaloneDocument, standaloneSelector } from './layerEdits'
 import {
   clipBounds,
   copyFrames,
@@ -239,6 +239,7 @@ export function pasteLayer(frame: Frame, selector: string | null): boolean {
   const live = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
   const html = localStorage.getItem(ELEMENT_CLIP_KEY)
   if (!live || live.locked || !html || (selector && isElementLocked(live.html, selector))) return false
+  if (selector && linkedLayers(live, [selector]) === 'internal') return false
   const standalone = standaloneSelector(live)
   if (standalone && (!selector || selector === standalone)) return pasteLayersOnCanvas(live.canvasId)
   /* each paste wears scopes of its own, so two pastes of one copy never
@@ -276,7 +277,7 @@ function insertPastedLayers(
 export function replaceWithClip(frame: Frame, selectors: string[]): boolean {
   const live = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
   const html = localStorage.getItem(ELEMENT_CLIP_KEY)
-  if (!live || live.locked || !html || !selectors.length) return false
+  if (!live || live.locked || !html || !selectors.length || linkedLayers(live, selectors) === 'internal') return false
   const styles = clipStyles()
   const fresh = new Map((styles?.scopes ?? []).map((old) => [old, newScope()]))
   const rescope = (text: string) => [...fresh].reduce((t, [old, next]) => t.split(old).join(next), text)

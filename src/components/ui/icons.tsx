@@ -72,6 +72,8 @@ import {
   File,
   FileText,
   Frame,
+  Grid2x2,
+  GripVertical,
   Globe,
   Hand,
   Image,
@@ -311,6 +313,8 @@ export const PageIcon = icon(File)
 /** a PDF document, the Export modal's PDF destination */
 export const PdfIcon = icon(FileText)
 export const BoxIcon = icon(Square)
+export const Grid2x2Icon = icon(Grid2x2)
+export const GripVerticalIcon = icon(GripVertical)
 export const TextIcon = icon(Type)
 export const ImageIcon = icon(Image)
 export const VectorIcon = icon(PenTool)

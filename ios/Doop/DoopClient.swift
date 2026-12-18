@@ -1,12 +1,6 @@
 import Foundation
 import WebKit
 
-struct APIError: LocalizedError {
-    let status: Int
-    let message: String
-    var errorDescription: String? { message }
-}
-
 @MainActor
 final class DoopClient {
     let server: ServerAddress
@@ -41,10 +35,15 @@ final class DoopClient {
             throw APIError(status: 0, message: "The server returned an unexpected response.")
         }
         guard (200..<300).contains(http.statusCode) else {
-            let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            let detail = payload?["message"] as? String ?? payload?["error"] as? String
+            struct Failure: Decodable {
+                var message: String?
+                var error: String?
+                var pages: [CanvasPage]?
+            }
+            let payload = try? JSONDecoder().decode(Failure.self, from: data)
+            let detail = payload?.message ?? payload?.error
             let message = detail == "resident_limit" ? "Your agent allowance is used up. Connect a model account in Doop’s account settings." : detail
-            throw APIError(status: http.statusCode, message: message ?? "Request failed (\(http.statusCode)).")
+            throw APIError(status: http.statusCode, message: message ?? "Request failed (\(http.statusCode)).", pages: payload?.pages)
         }
         return data
     }

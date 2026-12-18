@@ -31,7 +31,16 @@ const NEW_TABLES = [
    a migration added after 0067 that creates a table lists it, and any other statement of one
    is taken back by `LATER_UNDO`. */
 /* 0071 made the folder and group tables */
-const LATER_TABLES = ['cli_agent_preferences', 'folder_grants', 'folders', 'user_group_members', 'user_groups']
+const LATER_TABLES = [
+  'actor_cleanups',
+  'feature_flags',
+  'property_edits',
+  'cli_agent_preferences',
+  'folder_grants',
+  'folders',
+  'user_group_members',
+  'user_groups',
+]
 /* 0069 swapped the activity index for one on (canvas_id, at); 0070 did the same for tasks and
    feedback, and added the index of open tasks */
 const LATER_UNDO = [
@@ -54,6 +63,21 @@ const LATER_UNDO = [
   'ALTER TABLE "assets" DROP COLUMN "describe_skipped"',
   /* 0074: workspace-defined frame statuses */
   'ALTER TABLE "workspaces" DROP COLUMN "frame_statuses"',
+  /* 0075: actor storage, shared edits and access indexes */
+  'DROP INDEX "canvases_owner_idx"',
+  'DROP INDEX "canvases_workspace_idx"',
+  'DROP INDEX "canvases_pending_actor_revoke_idx"',
+  'DROP INDEX "canvases_link_access_idx"',
+  'ALTER TABLE "canvases" DROP COLUMN "print_colors"',
+  'ALTER TABLE "canvases" DROP COLUMN "decision_capture_enabled"',
+  'ALTER TABLE "canvases" DROP COLUMN "frame_store"',
+  'ALTER TABLE "canvases" DROP COLUMN "pending_actor_revoke"',
+  'ALTER TABLE "comments" DROP COLUMN "author_kind"',
+  'ALTER TABLE "comments" DROP COLUMN "edited_at"',
+  'ALTER TABLE "components" DROP COLUMN "community_origin"',
+  'ALTER TABLE "feedback" DROP COLUMN "ran_on"',
+  'ALTER TABLE "frames" DROP COLUMN "asset_refs_pending"',
+  'ALTER TABLE "tasks" DROP COLUMN "ran_on"',
 ]
 
 const HOUR = 60 * 60 * 1000
