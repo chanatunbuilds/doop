@@ -512,17 +512,37 @@ export const APP_ICON_BRANDS = Object.keys(APP_TILES) as AppIconBrand[]
  * agents it works with: the brand's tile (corners at 23% of the side) with its
  * glyph at 56%. 32px in a list row, 40px beside a modal title.
  */
-export function AppIcon({ brand, size = 32, className }: { brand: AppIconBrand; size?: number; className?: string }) {
+export function AppIcon({
+  brand,
+  size = 32,
+  flat = false,
+  className,
+}: {
+  /** An integration can supply its own image and background. */
+  brand: AppIconBrand | { tile: string; src: string }
+  size?: number
+  /** In a compact row, keep only the edge of a white tile. */
+  flat?: boolean
+  className?: string
+}) {
   const id = useId()
-  const tile = APP_TILES[brand]
+  const tile = typeof brand === 'string' ? APP_TILES[brand] : brand
   const inner = Math.round(size * 0.56)
   return (
     <span
       aria-hidden
       className={cn('grid flex-none place-items-center overflow-hidden', className)}
-      style={{ width: size, height: size, borderRadius: '23%', background: tile.tile, boxShadow: APP_TILE_SHADOW }}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: '23%',
+        background: tile.tile,
+        boxShadow: !flat ? APP_TILE_SHADOW : tile.tile === '#fff' ? 'inset 0 0 0 1px var(--line)' : undefined,
+      }}
     >
-      {'art' in tile ? (
+      {'src' in tile ? (
+        <img src={tile.src} alt="" width={size} height={size} />
+      ) : 'art' in tile ? (
         tile.art(size)
       ) : (
         <svg width={inner} height={inner} viewBox="0 0 24 24">
