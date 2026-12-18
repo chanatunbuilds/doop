@@ -442,6 +442,41 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(patchRequests).toBe(requests)
   })
 
+  it.each(['plain', 'shift', 'fallback', 'reselect'])(
+    'handles a path double-click between hit tests (%s)',
+    async (mode) => {
+      const path =
+        '<svg id="pen" data-doop-drawing="path" width="140" height="100"><path d="M 10 50 L 120 50" stroke="black" stroke-width="2" /></svg>'
+      // A perspective ancestor rules out a layer move. The frame handles the click instead.
+      const frame = layerFrame(mode === 'fallback' ? `<span style="perspective:500px">${path}</span>` : path)
+      await seedFrames([frame])
+      await waitForFrameZoom(page, 1)
+      const [x, y] = await pathPoint('iframe[title="Layers"]')
+      await holdReplies('doop:move-hit-result')
+      // Send the double-click one event at a time so each release falls
+      // after the drawing hit but before the layer reply reaches the editor.
+      const client = await page.createCDPSession()
+      for (const clickCount of [1, 2]) {
+        const click = { x, y, button: 'left', clickCount, modifiers: mode === 'shift' ? 8 : 0 } as const
+        await client.send('Input.dispatchMouseEvent', { ...click, type: 'mousePressed', buttons: 1 })
+        await page.waitForFunction((n) => window.heldReplies!.events.length === n, {}, clickCount)
+        await client.send('Input.dispatchMouseEvent', { ...click, type: 'mouseReleased', buttons: 0 })
+      }
+      await client.detach()
+      // The path query can finish before the layer reply selects its frame.
+      await frameBarrier(page)
+      if (mode === 'reselect') await page.evaluate(() => window.drawingHarness.selectFrames(['layers']))
+      await page.evaluate(() => window.releaseReplies())
+      if (mode === 'reselect') {
+        await frameBarrier(page)
+        expect(await page.$('[data-path-editor]')).toBeNull()
+      } else {
+        await page.waitForSelector('[data-path-edit-anchor="0"]')
+      }
+      expect(patchRequests).toBe(0)
+    },
+  )
+
   it.each([false, true])(
     'edits transformed paths without moving their other endpoint (standalone: %s)',
     async (standalone) => {
