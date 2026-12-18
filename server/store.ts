@@ -19,6 +19,7 @@ import { isCanvasElementHtml, pickPreviewFrame, preferredPreview } from '../shar
 import type { CanvasRole, LinkAccess } from '../shared/canvasRole.ts'
 import { MAX_GUIDES } from '../shared/guides.ts'
 import { remapFrameTargets } from '../shared/prototype.ts'
+import { withoutImportIdentity } from './communityOrigins.ts'
 import {
   markRenderRev,
   MAX_COMPONENT_HISTORY,
@@ -1303,16 +1304,15 @@ class Store {
 
   /** Copy reusable design content into a new private canvas. Collaboration,
    * activity, tasks, external connections and the gallery listing belong to
-   * the source only. `name` defaults to "<source> copy"; `dropDemo` leaves
-   * product-made onboarding frames behind (a gallery copy is the design,
-   * not the welcome tour that happened to sit next to it); `workspaceId`
+   * the source only. `name` defaults to "<source> copy". A Community copy
+   * leaves out the welcome tour and the publisher's import identities. `workspaceId`
    * files the copy in a workspace and `folderId` in one of its folders (the
    * caller checks the copier may file there). */
   async duplicateCanvas(
     id: string,
     ownerId: string,
     by: string,
-    options: { name?: string; dropDemo?: boolean; workspaceId?: string; folderId?: string } = {},
+    options: { name?: string; community?: boolean; workspaceId?: string; folderId?: string } = {},
   ): Promise<Canvas | undefined> {
     const source = await this.load(id)
     if (!source) return undefined
@@ -1320,13 +1320,13 @@ class Store {
     await this.loadRevisions(id)
     const now = Date.now()
     const canvasId = nanoid(10)
-    const sourceFrames = options.dropDemo ? source.frames.filter((frame) => !frame.demo) : source.frames
+    const sourceFrames = options.community ? source.frames.filter((frame) => !frame.demo) : source.frames
     const frameIds = new Map(sourceFrames.map((frame) => [frame.id, nanoid(10)]))
     /* the copies share one createdAt, so each keeps its place in the stack */
     const frames = sourceFrames.map((frame) => ({
       ...frame,
       id: frameIds.get(frame.id)!,
-      html: remapFrameTargets(frame.html, frameIds),
+      html: remapFrameTargets(options.community ? withoutImportIdentity(frame.html) : frame.html, frameIds),
       approval: null,
       z: stackOf(frame),
       canvasId,
@@ -1351,6 +1351,7 @@ class Store {
       updatedAt: now,
       frames,
       pages: canvasPages(source).map(({ startFrameId, ...page }) => {
+        if (options.community) delete page.figmaSource
         const start = startFrameId && frameIds.get(startFrameId)
         return start ? { ...page, startFrameId: start } : page
       }),
@@ -1364,6 +1365,15 @@ class Store {
         ? {
             components: source.components.map((def) => ({
               ...def,
+              ...(options.community
+                ? {
+                    template: withoutImportIdentity(def.template),
+                    history: def.history.map((version) => ({
+                      ...version,
+                      template: withoutImportIdentity(version.template),
+                    })),
+                  }
+                : {}),
               mainFrameId: def.mainFrameId ? (frameIds.get(def.mainFrameId) ?? null) : null,
               updatedAt: now,
               updatedBy: by,
@@ -1564,6 +1574,7 @@ class Store {
       const kept = current.find((p) => p.id === page.id)
       return {
         ...page,
+        ...(kept?.figmaSource && !page.figmaSource ? { figmaSource: kept.figmaSource } : {}),
         ...(kept?.startFrameId ? { startFrameId: kept.startFrameId } : {}),
         ...(kept?.background ? { background: kept.background } : {}),
       }

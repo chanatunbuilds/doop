@@ -155,6 +155,8 @@ export interface CommunityItem {
 export interface CanvasPageInfo {
   id: string
   name: string
+  /** The Figma page whose coordinates this page uses across import requests. */
+  figmaSource?: { fileKey: string; pageId: string }
   /** the frame this page's prototype flow starts on (shared/prototype.ts).
    *  Set only through the flow-start route or MCP tool; page-list saves keep
    *  whatever the server already has. */

@@ -19,8 +19,9 @@ import { DOOP_ATTR } from '../shared/doopAttrs.ts'
  * some day, asset_refs is the ledger to build it on.
  */
 
-/** Imports and generated images have a separate cap from user uploads. */
-const MAX_ASSET_BYTES = 5 * 1024 * 1024
+/** Imports and generated images have a separate cap from user uploads.
+ *  @public */
+export const MAX_ASSET_BYTES = 5 * 1024 * 1024
 
 const MIME_EXT = {
   'image/png': 'png',

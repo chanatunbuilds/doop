@@ -19,6 +19,7 @@ import {
 } from '../shared/components.ts'
 import { tokensCss, tokensUsedBy } from '../shared/designTokens.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { withoutImportIdentity } from './communityOrigins.ts'
 import type { Canvas } from '../shared/types.ts'
 import { importedCss, withCarriedFaces } from './componentActions.ts'
 import { newComponentId } from './components.ts'
@@ -165,7 +166,7 @@ export function communityPicker(source: Canvas, target: Canvas) {
         description: def.description,
         props: def.props,
         autoProps: false,
-        html: serializeOuter(root),
+        html: withoutImportIdentity(serializeOuter(root)),
         css: withCarriedFaces(css, tokensCss(tokens, source.tokenThemes)),
         community: { origin: origin(id), head: def.head, reuse: [...reuse] },
       }
