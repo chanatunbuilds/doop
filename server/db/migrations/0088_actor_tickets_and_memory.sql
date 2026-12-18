@@ -1,3 +1,10 @@
+-- Expire pre-registry visitor tickets once. A reconnect records visitors who still have
+-- access. Installations that already track visitors must keep their current tickets.
+UPDATE "canvases" SET "pending_actor_revoke" = 'actor-visitors-v1'
+WHERE to_regclass('public.actor_ticket_holders') IS NULL
+  AND "frame_store" = 'actor' AND "pending_actor_revoke" IS NULL
+  AND ("owner_id" IS NULL OR "link_access" IN ('view','comment','edit'));
+--> statement-breakpoint
 -- Either table may already exist. Keep its rows, including pinned frames and outstanding access grants.
 CREATE TABLE IF NOT EXISTS "actor_ticket_holders" (
 	"user_id" text NOT NULL,

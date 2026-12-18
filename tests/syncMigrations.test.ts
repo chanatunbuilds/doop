@@ -21,6 +21,7 @@ const cases = [
   { version: '0074', time: 1797032518843, end: 79, omit: preActor },
   { version: '0076', time: 1797578052274, end: 88, omit: [19, 44, 45, 64, 83] },
   { version: '0087', time: 1797521496130, end: 87, omit: [] },
+  { version: '0088', time: 1797578050440, end: 87, omit: [] },
 ]
 
 it.each(cases)(
@@ -56,12 +57,31 @@ it.each(cases)(
         INSERT INTO local_agent_preferences (user_id, enabled, model) VALUES ('existing', true, 'default');
         INSERT INTO canvases(id, name, created_at, updated_at) VALUES ('canvas', 'My canvas', 1, 1)
       `)
-      const hasPins = version !== '0087'
+      // Another 0088 introduced visitor tracking and expired old tickets but had no pins.
+      if (version === '0088')
+        await client.exec(`
+          CREATE TABLE actor_ticket_holders (
+            user_id text NOT NULL, canvas_id text NOT NULL REFERENCES canvases(id) ON DELETE CASCADE,
+            PRIMARY KEY (user_id, canvas_id)
+          );
+          CREATE INDEX actor_ticket_canvas_idx ON actor_ticket_holders (canvas_id)
+        `)
+      const hasPins = version !== '0087' && version !== '0088'
       if (hasPins)
         await client.exec(
           "INSERT INTO memory_references VALUES ('pin','canvas','frame','title','<div>saved</div>',30,40,'existing',1)",
         )
-      if (version === '0076') await client.exec("INSERT INTO actor_ticket_holders VALUES ('visitor','canvas')")
+      const hasGrants = version === '0076' || version === '0088'
+      if (hasGrants) await client.exec("INSERT INTO actor_ticket_holders VALUES ('visitor','canvas')")
+      const hasActors = hasGrants || version === '0087'
+      if (hasActors)
+        await client.exec(`
+          INSERT INTO canvases(id, name, created_at, updated_at, owner_id, frame_store, link_access, pending_actor_revoke)
+          VALUES ('shared','Shared',1,1,'owner','actor','view',null),
+                 ('unowned','Unowned',1,1,null,'actor','none',null),
+                 ('pending','Pending',1,1,'owner','actor','edit','previous-token'),
+                 ('closed','Closed',1,1,'owner','actor','none',null)
+        `)
       const db = drizzle(client)
       if (version === '0076') {
         // A later diverging schema must stop before any writes instead of silently missing columns.
@@ -74,6 +94,20 @@ it.each(cases)(
       for (let run = 0; run < 2; run++) {
         await upgradeLegacyJournal(db as unknown as Db, migrationsFolder)
         await migrate(db, { migrationsFolder })
+        if (hasActors) {
+          const queued = await client.query(
+            'SELECT id, pending_actor_revoke FROM canvases WHERE pending_actor_revoke IS NOT NULL ORDER BY id',
+          )
+          const expired = hasGrants || run > 0 ? [] : ['shared', 'unowned']
+          expect(queued.rows).toEqual([
+            { id: 'pending', pending_actor_revoke: 'previous-token' },
+            ...expired.map((id) => ({ id, pending_actor_revoke: 'actor-visitors-v1' })),
+          ])
+          // A completed revocation must not come back after a restart.
+          await client.exec(
+            "UPDATE canvases SET pending_actor_revoke = NULL WHERE pending_actor_revoke = 'actor-visitors-v1'",
+          )
+        }
       }
 
       if (partialRunner) {
@@ -98,10 +132,14 @@ it.each(cases)(
         hasPins ? [{ html: '<div>saved</div>' }] : [],
       )
       expect((await client.query('SELECT user_id FROM actor_ticket_holders')).rows).toEqual(
-        version === '0076' ? [{ user_id: 'visitor' }] : [],
+        hasGrants ? [{ user_id: 'visitor' }] : [],
       )
       expect(
-        (await client.query('SELECT name, print_colors, frame_store, pending_actor_revoke FROM canvases')).rows,
+        (
+          await client.query(
+            "SELECT name, print_colors, frame_store, pending_actor_revoke FROM canvases WHERE id = 'canvas'",
+          )
+        ).rows,
       ).toEqual([{ name: 'My canvas', print_colors: null, frame_store: null, pending_actor_revoke: null }])
       await client.exec(
         'SELECT refresh_token, api_base FROM integrations; SELECT frame_statuses FROM workspaces; SELECT role FROM onboarding_profiles',
