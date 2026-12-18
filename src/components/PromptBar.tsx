@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, 
 import { pickedSelectors, useStore, type ComposerSend } from '../lib/store'
 import { api, type Allowance } from '../lib/api'
 import { posthog } from '../lib/posthog'
+import { currentMe, offersUpgrade } from '../lib/me'
+import { formatMegabytes } from '../lib/planFeatures'
+import { FREE_UPLOAD_BYTES, PRO_UPLOAD_BYTES } from '../../shared/billing'
 import { uploadImageFrames } from '../lib/frameClipboard'
 import { arrivedDeliverable } from '../lib/composerFlight'
 import { isResidentLimit, meterText, useAllowance } from './TeamAllowance'
@@ -59,8 +62,6 @@ interface ScopeChip {
 function clip(text: string): string {
   return text.length > MAX_SCOPE_LABEL ? `${text.slice(0, MAX_SCOPE_LABEL - 1).trimEnd()}…` : text
 }
-
-const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 // mirrors the server's asset cap
 
 /** How long after a submit a newly created frame still gets the camera. */
 const FLY_WINDOW_MS = 3 * 60_000
@@ -309,10 +310,13 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
   function addFiles(list: Iterable<File>) {
     const images = [...list].filter((f) => f.type.startsWith('image/'))
     if (!images.length) return
-    const oversize = images.find((f) => f.size > MAX_ATTACHMENT_BYTES)
-    const fitting = images.filter((f) => f.size <= MAX_ATTACHMENT_BYTES)
+    /* A paid workspace can also grant Pro uploads to a Free user. The server checks its status. */
+    const personal = !useStore.getState().canvas?.workspaceId
+    const limit = personal && offersUpgrade(currentMe()) ? FREE_UPLOAD_BYTES : PRO_UPLOAD_BYTES
+    const oversize = images.find((f) => f.size > limit)
+    const fitting = images.filter((f) => f.size <= limit)
     const room = MAX_ATTACHMENTS - attachments.length
-    if (oversize) showError(t('panels.promptTooBig', { name: oversize.name }))
+    if (oversize) showError(t('panels.promptTooBig', { name: oversize.name, size: formatMegabytes(limit) }))
     else if (fitting.length > room) showError(t('panels.promptTooMany', { count: MAX_ATTACHMENTS }))
     const ok = fitting.slice(0, Math.max(0, room))
     if (ok.length)

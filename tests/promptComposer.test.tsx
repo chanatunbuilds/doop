@@ -29,6 +29,10 @@ vi.mock('../src/lib/api', () => ({
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: { user: { id: 'alice' } } }) } }))
+vi.mock(import('../src/lib/me'), async (original) => ({
+  ...(await original()),
+  currentMe: () => ({ id: 'alice', name: 'Alice', email: 'alice@test.dev', admin: false, billing: true, plan: 'free' }),
+}))
 vi.mock('../src/lib/frameClipboard', () => ({ uploadImageFrames: mocks.uploadImageFrames }))
 vi.mock('../src/components/ChatPanel', () => ({ ChatPanel: () => null }))
 vi.mock('../src/components/MemoryPanel', () => ({ MemoryPanel: () => null }))
@@ -168,6 +172,26 @@ describe('the Agents tab composer', () => {
       },
       undefined,
     )
+  })
+
+  it.each([
+    { scope: 'a personal Free canvas', workspaceId: undefined, mb: 25 },
+    { scope: 'a workspace canvas pending the server check', workspaceId: 'ws1', mb: 100 },
+  ])('accepts a $mb MB screenshot on $scope and flags one byte over', async ({ workspaceId, mb }) => {
+    useStore.setState({ canvas: { ...canvas, workspaceId } })
+    await render()
+    const clipboard = new DataTransfer()
+    for (const extra of [0, 1]) {
+      const file = new File([], `page-${extra}.png`, { type: 'image/png' })
+      Object.defineProperty(file, 'size', { value: mb * 1024 * 1024 + extra })
+      clipboard.items.add(file)
+    }
+    await act(async () => {
+      composer().dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true }))
+    })
+    expect(container.querySelector('img[alt="page-0.png"]')).toBeTruthy()
+    expect(container.querySelector('img[alt="page-1.png"]')).toBeNull()
+    expect(container.textContent).toContain(`“page-1.png” exceeds the ${mb} MB limit`)
   })
 
   it('keeps the draft and attachment at 129 targets, then sends both at 128', async () => {

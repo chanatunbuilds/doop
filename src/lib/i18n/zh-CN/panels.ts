@@ -176,7 +176,7 @@ export const panels: Catalog['panels'] = {
   promptRemoveSelectionScope: '移除选区范围',
   promptSelectionCount: '已选 {count} 项',
   promptElement: '元素',
-  promptTooBig: '“{name}”超过 5 MB 上限',
+  promptTooBig: '“{name}”超过 {size} 上限',
   promptTooMany: { one: '每次请求最多附加 {count} 张图片', other: '每次请求最多附加 {count} 张图片' },
   promptRemoveAttachment: '移除 {name}',
   promptScopedFrame: '范围限定在画框“{name}”',

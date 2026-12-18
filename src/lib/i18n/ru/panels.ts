@@ -180,7 +180,7 @@ export const panels: Catalog['panels'] = {
   promptRemoveSelectionScope: 'Снять ограничение по выделению',
   promptSelectionCount: 'Выбрано объектов — {count}',
   promptElement: 'элемент',
-  promptTooBig: 'Размер «{name}» превышает 5 МБ',
+  promptTooBig: 'Размер «{name}» превышает лимит {size}',
   promptTooMany: { one: 'Лимит изображений на запрос — {count}', other: 'Лимит изображений на запрос — {count}' },
   promptRemoveAttachment: 'Убрать {name}',
   promptScopedFrame: 'Только фрейм «{name}»',

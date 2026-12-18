@@ -8,7 +8,7 @@ import type { PlainMessageKey } from './i18n'
  * exports); this file says which line goes where and what each plan gets.
  */
 
-/** "5 MB": the upload limits are whole megabytes. */
+/** Upload limits are whole megabytes. */
 export function formatMegabytes(bytes: number): string {
   return `${bytes / 1024 / 1024} MB`
 }

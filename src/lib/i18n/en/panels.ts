@@ -181,7 +181,7 @@ export const panels = {
   promptRemoveSelectionScope: 'Remove selection scope',
   promptSelectionCount: '{count} items selected',
   promptElement: 'element',
-  promptTooBig: '“{name}” exceeds the 5 MB limit',
+  promptTooBig: '“{name}” exceeds the {size} limit',
   promptTooMany: { one: 'Up to {count} image per request', other: 'Up to {count} images per request' },
   promptRemoveAttachment: 'Remove {name}',
   promptScopedFrame: 'Scoped to the frame “{name}”',
