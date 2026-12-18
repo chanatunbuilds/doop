@@ -4,6 +4,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import type { CanvasRole } from '../shared/canvasRole.ts'
 import type { PullStep, SlackStep, LinearStep } from '../shared/automations.ts'
+import type { ToolContext } from './mcp/context.ts'
+import { optionalExtensions, optionalFileExtensions } from './optionalExtensions.ts'
 import { linearExtension } from './linear/extension.ts'
 import { slackExtension } from './slack/extension.ts'
 import { storybookExtension } from './storybook/extension.ts'
@@ -76,6 +78,8 @@ export interface McpToolHelpers {
   /** the connected user's id — undefined for a session without one */
   ownerId?: string
   agentName: z.ZodType<string>
+  previewMeta: ToolContext['previewMeta']
+  withPreview: ToolContext['withPreview']
   actorFrom(agentName?: string): Actor
   /** the canvas when the connected user's role covers `need` */
   canvasFor(canvasId: string, need: CanvasRole): Promise<Canvas | undefined>
@@ -94,6 +98,8 @@ export interface ServerExtension {
   id: string
   /** Public, signed provider webhooks; mounted before the JSON/session middleware. */
   webhookRouter?(): express.Router
+  /** Install app-wide routes after the API and before static fallbacks. */
+  mountAppRoutes?(app: express.Express): Promise<void> | void
   /** Start durable background work after boot hydration. */
   startWorker?(): void
   /** merged into GET /api/integrations under `id` */
@@ -102,7 +108,23 @@ export interface ServerExtension {
   oauth?: OAuthConnect
   /** mounted at /api/integrations/<id> (behind the session gate) */
   connectRouter?(helpers: ConnectRouteHelpers): express.Router
-  /** mounted at /api/canvases/:id/<id> (behind the session gate) */
+  /** A download through the public frame image route, charged per IP. */
+  publicFrameExport?: {
+    format: string
+    contentType: string
+    perMinute: number
+    description: string
+    note: string
+    render(frame: Frame): Promise<Buffer>
+  }
+  /** A download that requires view access to the frame. */
+  frameExport?: {
+    format: string
+    send(frame: Frame, req: express.Request, res: express.Response): Promise<unknown>
+  }
+  /** Relative to /api/canvases/:id/. Defaults to the extension id. */
+  canvasPath?: string
+  /** mounted behind the session gate with the canvas already open */
   canvasRouter?(helpers: CanvasRouteHelpers): express.Router
   /** tools offered to every connected MCP agent */
   registerMcpTools?(server: McpServer, helpers: McpToolHelpers): void
@@ -120,4 +142,10 @@ export interface ServerExtension {
   ): Promise<{ summary: string; url?: string }>
 }
 
-export const extensions: ServerExtension[] = [linearExtension, slackExtension, storybookExtension]
+export const extensions: ServerExtension[] = [
+  ...optionalExtensions,
+  linearExtension,
+  slackExtension,
+  storybookExtension,
+  ...optionalFileExtensions,
+]

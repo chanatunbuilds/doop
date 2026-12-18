@@ -10,8 +10,10 @@
 
    The browser's request helper reports with this (src/lib/apiFailures.ts), and the server uses it
    for a path no Express route matched (server/errorReports.ts). A new API path goes in the list:
-   tests/routePattern.test.ts reads the paths out of `src/` and the mounts out of `server/` and
+   tests/routePattern.fast.test.ts reads the paths out of `src/` and the mounts out of `server/` and
    fails for one that is missing. */
+
+import { optionalRoutes } from './optionalExtensions.ts'
 
 const PARAM = ':id'
 
@@ -162,7 +164,7 @@ const ROUTES = [
   '/api/integrations',
   '/api/integrations/:id/complete',
   '/api/integrations/:id/start',
-  '/api/integrations/canva',
+  ...optionalRoutes,
   '/api/integrations/linear',
   '/api/integrations/linear/teams',
   '/api/integrations/linear/token',
