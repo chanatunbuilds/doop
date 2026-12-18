@@ -11,6 +11,7 @@ import { MAX_GUIDELINE_CHARS, MAX_GUIDELINE_TITLE_CHARS } from './actions.ts'
 import { BACKGROUND_SLOTS, BACKGROUND_STYLES, BACKGROUND_TONES } from './backgrounds.ts'
 import { FIT_AXES, FIT_ON } from './frameFit.ts'
 import { IMAGE_ASPECTS, IMAGE_QUALITIES } from './imageGen.ts'
+import { insightsInput, pagesInput } from './posthog/insights.ts'
 
 /**
  * The parameters of every tool that MCP agents (server/mcp.ts) and the Doop Agent (server/resident.ts) both call,
@@ -167,9 +168,6 @@ export const TOOL_SHAPES = {
       .optional()
       .describe('Themes to rename first; their values follow. List the new name in `themes`.'),
   },
-  get_reference: {
-    reference_id: z.string().describe('Reference id from get_canvas'),
-  },
   save_decision: {
     decision: z
       .string()
@@ -315,6 +313,8 @@ export const TOOL_SHAPES = {
   import_webpage: {
     url: z.string().describe('The page URL — a bare domain like "acme.io" is loaded over https'),
   },
+  list_posthog_pages: pagesInput.shape,
+  get_page_insights: insightsInput.shape,
   inspect_frame: {
     frame_id: z.string(),
     selectors: z

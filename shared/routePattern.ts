@@ -10,8 +10,10 @@
 
    The browser's request helper reports with this (src/lib/apiFailures.ts), and the server uses it
    for a path no Express route matched (server/errorReports.ts). A new API path goes in the list:
-   tests/routePattern.test.ts reads the paths out of `src/` and the mounts out of `server/` and
+   tests/routePattern.fast.test.ts reads the paths out of `src/` and the mounts out of `server/` and
    fails for one that is missing. */
+
+import { optionalRoutes } from './optionalExtensions.ts'
 
 const PARAM = ':id'
 
@@ -106,8 +108,6 @@ const ROUTES = [
   '/api/canvases/:id/people',
   '/api/canvases/:id/proposals/:id',
   '/api/canvases/:id/publish',
-  '/api/canvases/:id/references',
-  '/api/canvases/:id/references/:id',
   '/api/canvases/:id/skills',
   '/api/canvases/:id/stack',
   '/api/canvases/:id/storybook',
@@ -162,7 +162,11 @@ const ROUTES = [
   '/api/integrations',
   '/api/integrations/:id/complete',
   '/api/integrations/:id/start',
-  '/api/integrations/canva',
+  ...optionalRoutes,
+  '/api/canvases/:id/posthog/heatmap',
+  '/api/integrations/posthog',
+  '/api/integrations/posthog/connect',
+  '/api/integrations/posthog/projects',
   '/api/integrations/linear',
   '/api/integrations/linear/teams',
   '/api/integrations/linear/token',
@@ -180,6 +184,7 @@ const ROUTES = [
   '/api/me',
   '/api/me/avatar',
   '/api/me/events',
+  '/api/me/onboarding',
   '/api/model-account',
   '/api/model-account/:id',
   '/api/model-account/anthropic-key',

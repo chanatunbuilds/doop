@@ -26,6 +26,7 @@ import {
 import { ConnectModal } from '../components/ConnectModal'
 import { FramePreview, FrameThumb } from '../components/FramePreview'
 import { HomeHero } from '../components/HomeHero'
+import { useOnboardingAsk } from '../hooks/use-onboarding'
 import { IosAppPrompt } from '../components/NativeAppPromo'
 import { StarCard } from '../components/StarCard'
 import { SourcePicker } from '../components/ImportSources'
@@ -125,6 +126,7 @@ export function Home() {
   /* the rail's "Ask Doop" and ⌘/ hand the keyboard to the composer */
   const [composerFocusAt, setComposerFocusAt] = useState(0)
   const { data: session } = authClient.useSession()
+  const onboarding = useOnboardingAsk(session?.user.id)
   const t = useT()
 
   useEffect(() => {
@@ -726,6 +728,7 @@ export function Home() {
         </DashContent>
       </DashMain>
       {showConnect && <ConnectModal onClose={() => setShowConnect(false)} />}
+      {onboarding.survey}
       {importing && (
         <Modal size="lg" showClose onClose={() => setImporting(false)}>
           <SourcePicker sources={importSources()} onPick={(id) => void importInto(id)} />
@@ -867,8 +870,8 @@ export function Home() {
         }}
       />
       {toast && <Toast>{toast}</Toast>}
-      <IosAppPrompt />
-      <StarCard />
+      <IosAppPrompt held={onboarding.pending || !!onboarding.survey} />
+      <StarCard held={onboarding.pending || !!onboarding.survey} />
     </DashLayout>
   )
 }

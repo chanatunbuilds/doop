@@ -19,6 +19,7 @@ import { isCanvasElementHtml, pickPreviewFrame, preferredPreview } from '../shar
 import type { CanvasRole, LinkAccess } from '../shared/canvasRole.ts'
 import { MAX_GUIDES } from '../shared/guides.ts'
 import { remapFrameTargets } from '../shared/prototype.ts'
+import { withoutImportIdentity } from './communityOrigins.ts'
 import {
   markRenderRev,
   MAX_COMPONENT_HISTORY,
@@ -26,7 +27,6 @@ import {
   type ComponentDef,
   type ComponentSnapshot,
 } from '../shared/components.ts'
-import { composeFrameHtml } from '../shared/frameCompose.ts'
 import {
   THEMES_DEPENDENCY,
   bumpStyle,
@@ -56,15 +56,7 @@ import { WORKER_THRESHOLD } from './frameThread.ts'
 import { needsWaking, wakeFrame, readsKeptRevisions, type ReadIds, type WakeReport } from './frameRest.ts'
 import { forgetCounts } from './componentUsage.ts'
 import type { DesignToken } from '../shared/designTokens.ts'
-import type {
-  Canvas,
-  CanvasGuide,
-  CanvasPageInfo,
-  CommunityCategory,
-  Frame,
-  GuidelineDoc,
-  MemoryReference,
-} from '../shared/types.ts'
+import type { Canvas, CanvasGuide, CanvasPageInfo, CommunityCategory, Frame, GuidelineDoc } from '../shared/types.ts'
 
 export type { HoldScope } from './canvasLifecycle.ts'
 
@@ -1303,16 +1295,15 @@ class Store {
 
   /** Copy reusable design content into a new private canvas. Collaboration,
    * activity, tasks, external connections and the gallery listing belong to
-   * the source only. `name` defaults to "<source> copy"; `dropDemo` leaves
-   * product-made onboarding frames behind (a gallery copy is the design,
-   * not the welcome tour that happened to sit next to it); `workspaceId`
+   * the source only. `name` defaults to "<source> copy". A Community copy
+   * leaves out the welcome tour and the publisher's import identities. `workspaceId`
    * files the copy in a workspace and `folderId` in one of its folders (the
    * caller checks the copier may file there). */
   async duplicateCanvas(
     id: string,
     ownerId: string,
     by: string,
-    options: { name?: string; dropDemo?: boolean; workspaceId?: string; folderId?: string } = {},
+    options: { name?: string; community?: boolean; workspaceId?: string; folderId?: string } = {},
   ): Promise<Canvas | undefined> {
     const source = await this.load(id)
     if (!source) return undefined
@@ -1320,13 +1311,13 @@ class Store {
     await this.loadRevisions(id)
     const now = Date.now()
     const canvasId = nanoid(10)
-    const sourceFrames = options.dropDemo ? source.frames.filter((frame) => !frame.demo) : source.frames
+    const sourceFrames = options.community ? source.frames.filter((frame) => !frame.demo) : source.frames
     const frameIds = new Map(sourceFrames.map((frame) => [frame.id, nanoid(10)]))
     /* the copies share one createdAt, so each keeps its place in the stack */
     const frames = sourceFrames.map((frame) => ({
       ...frame,
       id: frameIds.get(frame.id)!,
-      html: remapFrameTargets(frame.html, frameIds),
+      html: remapFrameTargets(options.community ? withoutImportIdentity(frame.html) : frame.html, frameIds),
       approval: null,
       z: stackOf(frame),
       canvasId,
@@ -1336,13 +1327,6 @@ class Store {
     }))
     const guidelines = source.guidelines?.map((doc) => ({ ...doc, updatedAt: now, updatedBy: by }))
     const tokens = source.tokens?.map((token) => ({ ...token, updatedAt: now, updatedBy: by }))
-    const references = source.references?.map((ref) => ({
-      ...ref,
-      id: nanoid(10),
-      frameId: frameIds.get(ref.frameId) ?? ref.frameId,
-      pinnedBy: by,
-      pinnedAt: now,
-    }))
     const canvas: Canvas = {
       id: canvasId,
       name: options.name ?? `${source.name} copy`,
@@ -1351,6 +1335,7 @@ class Store {
       updatedAt: now,
       frames,
       pages: canvasPages(source).map(({ startFrameId, ...page }) => {
+        if (options.community) delete page.figmaSource
         const start = startFrameId && frameIds.get(startFrameId)
         return start ? { ...page, startFrameId: start } : page
       }),
@@ -1364,6 +1349,17 @@ class Store {
         ? {
             components: source.components.map((def) => ({
               ...def,
+              ...(options.community
+                ? {
+                    template: withoutImportIdentity(def.template),
+                    head: def.head.map(withoutImportIdentity),
+                    history: def.history.map((version) => ({
+                      ...version,
+                      template: withoutImportIdentity(version.template),
+                      head: version.head.map(withoutImportIdentity),
+                    })),
+                  }
+                : {}),
               mainFrameId: def.mainFrameId ? (frameIds.get(def.mainFrameId) ?? null) : null,
               updatedAt: now,
               updatedBy: by,
@@ -1372,7 +1368,6 @@ class Store {
         : {}),
       ...(tokens?.length ? { tokens } : {}),
       ...(source.tokenThemes?.length ? { tokenThemes: [...source.tokenThemes] } : {}),
-      ...(references?.length ? { references } : {}),
     }
     /* canvas-actors: by the copier's flag. Its actor is the one place its frames, components and tokens are kept */
     placeCanvas(canvas)
@@ -1564,6 +1559,7 @@ class Store {
       const kept = current.find((p) => p.id === page.id)
       return {
         ...page,
+        ...(kept?.figmaSource && !page.figmaSource ? { figmaSource: kept.figmaSource } : {}),
         ...(kept?.startFrameId ? { startFrameId: kept.startFrameId } : {}),
         ...(kept?.background ? { background: kept.background } : {}),
       }
@@ -2216,47 +2212,6 @@ class Store {
     c.updatedAt = Date.now()
     this.saveCanvasLater(c)
     return true
-  }
-
-  getReferences(canvasId: string): MemoryReference[] {
-    return this.getCanvas(canvasId)?.references ?? []
-  }
-
-  /** Pin a frame to Memory: snapshot its document now, decoupled from the frame and from
-   *  the canvas's tokens and components, so it is composed here (shared/frameCompose.ts). */
-  addReference(canvasId: string, frame: Frame, by: string): MemoryReference | undefined {
-    const c = this.getCanvas(canvasId)
-    if (!c) return undefined
-    const ref: MemoryReference = {
-      id: nanoid(10),
-      frameId: frame.id,
-      title: frame.name,
-      html: composeFrameHtml(frame.html, {
-        tokens: c.tokens ?? [],
-        themes: c.tokenThemes ?? [],
-        components: c.components ?? [],
-      }),
-      width: frame.width,
-      height: frame.height,
-      pinnedBy: by,
-      pinnedAt: Date.now(),
-    }
-    requireBoundary('store.addReference')
-    this.remember(c, ['references'])
-    ;(c.references ??= []).unshift(ref)
-    afterCommit(() => persist.saveReference(canvasId, ref))
-    return ref
-  }
-
-  deleteReference(canvasId: string, id: string): MemoryReference | undefined {
-    const c = this.getCanvas(canvasId)
-    const idx = c?.references?.findIndex((r) => r.id === id) ?? -1
-    if (!c || idx === -1) return undefined
-    requireBoundary('store.deleteReference')
-    this.remember(c, ['references'])
-    const [ref] = c.references!.splice(idx, 1)
-    afterCommit(() => persist.deleteReference(canvasId, id))
-    return ref
   }
 
   getFrame(frameId: string): Frame | undefined {

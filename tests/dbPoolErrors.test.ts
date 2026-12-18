@@ -20,6 +20,7 @@ vi.mock('drizzle-orm/node-postgres', () => ({
     return { $client: pool.client }
   },
 }))
+vi.mock('../server/db/upgradeLegacyJournal.ts', () => ({ upgradeLegacyJournal: async () => {} }))
 vi.mock('drizzle-orm/node-postgres/migrator', () => ({ migrate: async () => {} }))
 vi.mock('../server/errorReports.ts', () => ({ reportError }))
 

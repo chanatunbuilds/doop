@@ -17,7 +17,6 @@ import { deleteFrameTracked } from '../lib/history'
 import { setFramesLocked } from '../lib/layerEdits'
 import { FrameHistoryModal } from './FrameHistoryModal'
 import { FrameApprovalControl } from './FrameApproval'
-import { PinReferenceControl } from './PinReferenceControl'
 import { cn } from '@/lib/utils'
 import { Panel, PanelClose, PanelHeader, type PanelSurface } from './ui/panel'
 import {
@@ -331,10 +330,6 @@ export function Inspector({
               {copiedUrl ? t('common.copied') : t('inspector.copyImageUrl')}
             </Button>
           </div>
-        </InspectorGroup>
-        <InspectorGroup title={t('inspector.groupMemory')}>
-          {/* keyed: a pin still answering belongs to the frame that asked, not the next one picked */}
-          <PinReferenceControl key={frame.id} frame={frame} />
         </InspectorGroup>
         {/* a frame is its HTML: the editor is always there, last in the panel,
             so nobody has to find a toggle to see or change the code */}

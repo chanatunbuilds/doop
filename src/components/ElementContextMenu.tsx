@@ -42,6 +42,7 @@ import { ActionHint, ActionMenuItem, MoveToPageMenu } from './ActionMenuItem'
 import { MenuHint } from './ui/menu'
 import { trackPngCopy } from '../lib/exportEvents'
 import { FrameExportModal } from './FrameExportModal'
+import { clientIntegrations } from '../integrations'
 
 /** What the live document said about a right-clicked element; a Layers row
  *  has none, its selector comes from the saved HTML itself. */
@@ -67,6 +68,7 @@ export function ElementContextMenu({ frame, selector, hit }: ElementMenuProps) {
         }}
       >
         <ElementMenuItems frame={frame} selector={selector} hit={hit} onExport={setExporting} />
+        {clientIntegrations.map(({ id, FrameMenuItem }) => FrameMenuItem && <FrameMenuItem key={id} frame={frame} />)}
       </ContextMenuContent>
       {exporting && <FrameExportModal frame={frame} element={exporting} onClose={() => setExporting(null)} />}
     </>
