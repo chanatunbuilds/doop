@@ -7,6 +7,7 @@ import {
   downloadElementExport,
   downloadFrameExport,
   downloadFramesPdf,
+  downloadFramesPrintPdf,
 } from '../src/lib/frameExport'
 import { cropRaster, frameSvg, rasterizeFrame } from '../src/lib/frameRaster'
 import { inspectElement } from '../src/lib/frameBridge'
@@ -75,6 +76,26 @@ it('shows a busy toast while rendering, then saves through a download link named
   expect(clicked[0]!.download).toBe('Poster.jpg')
   expect(clicked[0]!.href).toBe('blob:export')
   expect(useStore.getState().notice).toMatchObject({ text: '“Poster.jpg” is ready', busy: false })
+})
+
+it('downloads a print PDF with the selected ink profile and reports its preflight warnings', async () => {
+  const warnings = ['A photo needs more resolution']
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response('pdf', {
+          headers: { 'X-Doop-Export-Warnings': encodeURIComponent(JSON.stringify(warnings)) },
+        }),
+    ),
+  )
+  await downloadFramesPrintPdf('canvas', [frame], { bleedMm: 3, cropMarks: true, pdfx: 'x4', profile: 'coated paper' })
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/canvases/canvas/export-print.pdf?frames=export-frame&bleed=3&marks=1&pdfx=x4&profile=coated%20paper',
+    expect.anything(),
+  )
+  expect(clicked[0]?.download).toBe('Poster-print.pdf')
+  expect(useStore.getState().notice?.details?.items).toEqual(warnings)
 })
 
 it('reports the server error instead of saving a failed render', async () => {

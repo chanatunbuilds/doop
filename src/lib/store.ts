@@ -53,10 +53,16 @@ export type ComposerSend =
   | { canvasId: string; status: 'sent'; at: number }
   | { canvasId: string; status: 'error'; message: string; at: number }
 
-interface Notice {
+export interface NoticeDetails {
+  title: string
+  items: string[]
+}
+
+export interface Notice {
   text: string
   at: number
   busy?: boolean
+  details?: NoticeDetails
 }
 
 /** Who is streaming into a frame: enough to name, color and identify them. */
@@ -319,7 +325,7 @@ export interface State {
   setPanelTab(tab: PanelTab): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
    *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean }): void
+  pushNotice(text: string, options?: { busy?: boolean; details?: NoticeDetails }): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
@@ -397,7 +403,7 @@ const LAYERS_OPEN_KEY = 'doop:layers-open'
 /* the key predates the Inspector sharing the flag: kept so a closed panel stays closed */
 const PROPERTIES_CLOSED_KEY = 'doop:element-panel-closed'
 const RULERS_KEY = 'doop:rulers'
-/* longer than the slowest real export (Canva: render + verify, ~3 min) */
+/* Allow time to render and verify a large export before clearing the notice. */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
 
 /** a per-browser on/off choice, stored as '1' / '0'; unset or unreadable is `fallback` */
@@ -951,16 +957,15 @@ export const useStore = create<State>((set, get) => ({
   pushNotice: (text, options) => {
     const busy = options?.busy === true
     const at = Date.now()
-    set({ notice: { text, at, busy } })
+    set({ notice: { text, at, busy, details: options?.details } })
     if (busy) {
-      /* a backstop for a request that never settles (a stalled Canva
-         export) — normally the outcome replaces a busy notice long before */
+      /* A request can stall. Normally its outcome replaces a busy notice long before the timeout. */
       setTimeout(() => {
         if (get().notice?.at === at) set({ notice: null })
       }, BUSY_NOTICE_MAX_MS)
       return
     }
-    const duration = 5000
+    const duration = options?.details ? 10_000 : 5000
     setTimeout(() => {
       const cur = get().notice
       /* only clear our own notice — a newer one restarts the clock */

@@ -139,13 +139,14 @@ async function tracked<T>(frameIds: readonly string[], run: () => Promise<T>): P
 
 /** `outcome` null: nothing to say — the desktop shell's save panel is the
  *  feedback, and it may yet be cancelled, so "ready" would be a claim. */
-function report(outcome: string | null) {
+function report(outcome: string | null, warnings?: string[]) {
+  const details = warnings?.length ? { title: t('panels.exportPrintDetails'), items: warnings } : undefined
   const { notice, pushNotice } = useStore.getState()
   if (inFlight > 0) {
     const more = t('panels.exportingMore', { count: inFlight })
-    pushNotice(outcome ? `${outcome} · ${more}` : more, { busy: true })
+    pushNotice(outcome ? `${outcome} · ${more}` : more, { busy: true, details })
   } else if (outcome) {
-    pushNotice(outcome)
+    pushNotice(outcome, { details })
   } else if (notice?.busy) {
     useStore.setState({ notice: null })
   }
@@ -153,7 +154,9 @@ function report(outcome: string | null) {
 
 /** `note`: something the person should hear with the outcome (a scale the
  *  frame was too big for). */
-type Fetched = { ok: true; blob: Blob; fileName: string; note?: string } | { ok: false; message: string }
+type Fetched =
+  | { ok: true; blob: Blob; fileName: string; note?: string; warnings?: string[] }
+  | { ok: false; message: string }
 
 /* the server's JPEG quality, so both paths agree */
 const JPG_QUALITY = 0.9
@@ -283,7 +286,15 @@ async function fetchFile(
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
     if (!res.ok) return { ok: false, message: await failureOf(res, label) }
-    return { ok: true, blob: await res.blob(), fileName: fileNameOf(res, fallbackName) }
+    let warnings: string[] = []
+    try {
+      const parsed: unknown = JSON.parse(decodeURIComponent(res.headers.get('X-Doop-Export-Warnings') ?? '[]'))
+      if (Array.isArray(parsed))
+        warnings = parsed.filter((value): value is string => typeof value === 'string').slice(0, 12)
+    } catch {
+      /* a missing or malformed optional header must not lose a download */
+    }
+    return { ok: true, blob: await res.blob(), fileName: fileNameOf(res, fallbackName), warnings }
   } catch (err) {
     const message =
       err instanceof DOMException && err.name === 'TimeoutError'
@@ -293,13 +304,13 @@ async function fetchFile(
   }
 }
 
-async function exportOutcome(fetched: Promise<Fetched>): Promise<string | null> {
+async function exportOutcome(fetched: Promise<Fetched>): Promise<{ text: string | null; warnings?: string[] }> {
   const result = await fetched
-  if (!result.ok) return result.message
-  if (!trySave(result.blob, result.fileName)) return t('panels.exportSaveFailed', { name: result.fileName })
-  if (isDesktopShell()) return result.note ?? null
+  if (!result.ok) return { text: result.message }
+  if (!trySave(result.blob, result.fileName)) return { text: t('panels.exportSaveFailed', { name: result.fileName }) }
+  if (isDesktopShell() && !result.warnings?.length) return { text: result.note ?? null }
   const ready = t('panels.exportReady', { name: result.fileName })
-  return result.note ? `${ready} · ${result.note}` : ready
+  return { text: result.note ? `${ready} · ${result.note}` : ready, warnings: result.warnings }
 }
 
 /** Save the frame's document as an .html file — the same text the raw editor
@@ -345,7 +356,7 @@ async function downloadExport(
     useStore.getState().pushNotice(t('panels.exportingFormat', { label: FORMAT_LABEL[format] }), { busy: true })
     return exportOutcome(fetchExport(frame, format, scale, element))
   })
-  report(outcome)
+  report(outcome.text, outcome.warnings)
 }
 
 /** Render frames of one canvas into a single PDF (a page per frame, in the
@@ -369,7 +380,43 @@ export async function downloadFramesPdf(canvasId: string, frames: readonly Frame
       return exportOutcome(fetchFile(framesPdfUrl(canvasId, frames), 'PDF', fallback, timeoutMs))
     },
   )
-  report(outcome)
+  report(outcome.text, outcome.warnings)
+}
+
+export interface PrintPdfOptions {
+  bleedMm: number
+  cropMarks: boolean
+  pdfx: 'x4' | 'x1a'
+  /** the CMYK profile's id; the server's default when unset */
+  profile?: string
+}
+
+/** Frames of one canvas as one print-ready CMYK PDF/X (server/printExport.ts). */
+function framesPrintPdfUrl(canvasId: string, frames: readonly Frame[], options: PrintPdfOptions): string {
+  const ids = frames.map((frame) => encodeURIComponent(frame.id)).join(',')
+  const profile = options.profile ? `&profile=${encodeURIComponent(options.profile)}` : ''
+  const query = `frames=${ids}&bleed=${options.bleedMm}&marks=${options.cropMarks ? 1 : 0}&pdfx=${options.pdfx}${profile}`
+  return `/api/canvases/${encodeURIComponent(canvasId)}/export-print.pdf?${query}`
+}
+
+/** The print PDF downloaded and reported like the PDF export; its preflight lands in the toast's warnings. */
+export async function downloadFramesPrintPdf(
+  canvasId: string,
+  frames: readonly Frame[],
+  options: PrintPdfOptions,
+): Promise<void> {
+  const [first] = frames
+  if (!first) return
+  const outcome = await tracked(
+    frames.map((frame) => frame.id),
+    () => {
+      useStore.getState().pushNotice(t('panels.exportingPrintPdf'), { busy: true })
+      const fallback = `${(frames.length === 1 && first.name) || 'frames'}-print.pdf`
+      const timeoutMs = Math.max(EXPORT_TIMEOUT_MS, pdfRenderBudgetMs(frames.length))
+      return exportOutcome(fetchFile(framesPrintPdfUrl(canvasId, frames, options), 'PDF', fallback, timeoutMs))
+    },
+  )
+  report(outcome.text, outcome.warnings)
 }
 
 /** Render the frame and put the PNG itself on the clipboard, reporting

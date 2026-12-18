@@ -95,7 +95,8 @@ import {
 } from '../components/ui/dropdown-menu'
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
-import { Toast, ToastAction, ToastSpinner } from '../components/ui/toast'
+import { Toast, ToastAction } from '../components/ui/toast'
+import { NoticeToast } from '../components/NoticeToast'
 import { Tooltip } from '../components/ui/tooltip'
 import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { createCenteredFrame } from '../lib/framePlacement'
@@ -764,7 +765,7 @@ export function CanvasPage({
                   <BarDivider className="mx-0.5" />
                 </>
               )}
-              <Button variant="bare" className={barPillBtn} onClick={openExport} title={t('canvas.exportTitle')}>
+              <Button variant="bare" className={barPillBtn} onClick={openExport} title={t('tools.exportTitle')}>
                 <ExportIcon className="size-3.5" />
                 {t('canvas.export')}
               </Button>
@@ -1278,14 +1279,8 @@ export function CanvasPage({
         </Toast>
       ) : toast ? (
         <Toast>{toast}</Toast>
-      ) : (
-        storeNotice && (
-          <Toast>
-            {storeNotice.busy && <ToastSpinner />}
-            {storeNotice.text}
-          </Toast>
-        )
-      )}
+      ) : null}
+      <NoticeToast notice={!updateReady && !toast ? storeNotice : null} />
       <CardFailureNotices />
     </div>
   )

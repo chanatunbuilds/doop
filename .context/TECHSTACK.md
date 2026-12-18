@@ -936,6 +936,9 @@
   on each ping and every time the stream opens, dropping a response older than one already shown.
   Inviting someone to a canvas also emails them once (`server/canvasShares.ts`, SMTP only). Tests:
   `canvasShares.test.ts`, `userEventsHttp.test.ts`.
+- The Export picker (`src/components/ExportModal.tsx`) offers PDF and print PDF. Both download
+  the selected frames in reading order. Print waits for pending ink changes from `PrintColors.tsx`
+  and reports preflight warnings through `NoticeToast.tsx`.
 - Frame image export (`src/lib/frameRaster.ts`, `src/lib/frameExport.ts`): the PNG / JPG download
   and Copy as PNG are drawn by the browser showing the frame, not by the server's Chromium. The
   runtime answers `doop:snapshot` with its live document (`exportSnapshot`: what an HTML copy
