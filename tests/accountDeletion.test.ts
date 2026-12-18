@@ -5,18 +5,20 @@ const rig = vi.hoisted(() => ({
   invitedTo: [] as string[],
   workspaces: new Map<string, Set<string>>(),
   dbDeletes: 0,
+  deleteCanvas: vi.fn(),
+  deleteRow: vi.fn(async () => ({ onActor: false })),
 }))
 vi.mock('../server/db/persist.ts', () => {
   const noop = () => undefined
   return {
-    deleteCanvas: noop,
+    deleteCanvas: rig.deleteCanvas,
     deleteCanvasRow: async () => {},
     deleteFrame: noop,
     deleteGuideline: noop,
     deleteToken: noop,
     deleteMember: noop,
     readCanvasesOnlyFor: async () => rig.onlyTheirs,
-    deleteCanvasRowOnlyFor: async () => ({ onActor: false }),
+    deleteCanvasRowOnlyFor: rig.deleteRow,
     deleteMemberships: async () => rig.invitedTo,
     deleteReference: noop,
     saveCanvas: noop,
@@ -88,4 +90,11 @@ it('disconnects the Slack and Linear agents, so no installation outlives its ins
   await purgeUserData('alice')
   expect(disconnectSlack).toHaveBeenCalledWith('alice')
   expect(disconnectLinear).toHaveBeenCalledWith('alice')
+})
+
+it('uses the database location to remove the actor of a canvas this server never loaded', async () => {
+  rig.onlyTheirs = ['elsewhere']
+  rig.deleteRow.mockResolvedValueOnce({ onActor: true })
+  await purgeUserData('alice')
+  expect(rig.deleteCanvas).toHaveBeenCalledExactlyOnceWith('elsewhere', true)
 })
