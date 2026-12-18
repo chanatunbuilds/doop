@@ -2,6 +2,7 @@ import { isWidePreview, preferredPreview } from '../shared/canvasPreview.ts'
 import { nanoid } from 'nanoid'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { db } from './db/index.ts'
+import { user } from './db/auth-schema.ts'
 import * as t from './db/schema.ts'
 import { isCanvasRole, toLinkAccess, type CanvasRole, type LinkAccess } from '../shared/canvasRole.ts'
 import {
@@ -472,6 +473,33 @@ export async function workspaceCanvasIds(workspaceId: string): Promise<string[]>
     .where(eq(t.canvases.workspaceId, workspaceId))
     .orderBy(t.canvases.createdAt, t.canvases.id)
   return rows.map((row) => row.id)
+}
+
+/** A share link grants access without a membership. Serialize recording this
+ *  grant with a ban or account deletion so a late request cannot escape it. */
+export function recordActorVisitor(userId: string, canvasId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [account] = await tx.select({ banned: user.banned }).from(user).where(eq(user.id, userId)).for('share')
+    if (!account || account.banned) return false
+    await tx.insert(t.actorTicketHolders).values({ userId, canvasId }).onConflictDoNothing()
+    return true
+  })
+}
+
+/** Move the visitor's outstanding grants to the durable revocation queue
+ *  atomically. A restart before the actor acknowledges will retry the change. */
+export function revokeActorVisits(userId: string) {
+  return db.transaction(async (tx) => {
+    const held = t.actorTicketHolders
+    const visits = tx.select({ id: held.canvasId }).from(held).where(eq(held.userId, userId))
+    const rows = await tx
+      .update(t.canvases)
+      .set({ pendingActorRevoke: pendingActorRevoke() })
+      .where(and(eq(t.canvases.frameStore, 'actor'), inArray(t.canvases.id, visits)))
+      .returning({ id: t.canvases.id, token: t.canvases.pendingActorRevoke })
+    await tx.delete(held).where(eq(held.userId, userId))
+    return rows
+  })
 }
 
 /** Read the token before contacting the actor, in one query even for a whole workspace. */

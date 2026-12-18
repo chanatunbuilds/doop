@@ -32,6 +32,7 @@ const NEW_TABLES = [
    is taken back by `LATER_UNDO`. */
 /* 0071 made the folder and group tables */
 const LATER_TABLES = [
+  'actor_ticket_holders',
   'actor_cleanups',
   'feature_flags',
   'property_edits',

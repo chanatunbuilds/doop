@@ -165,6 +165,13 @@ export async function canvasRole(userId: string | undefined, canvas: Pick<Canvas
   return roleFrom(...(await both(userId, canvas)))
 }
 
+/* Only visitors without durable access are missing from canvasesFor() on
+   a later ban. Decide this from the same database read as the ticket role. */
+export async function actorTicketAccess(userId: string, canvas: Pick<Canvas, 'id'>) {
+  const [person, access] = await both(userId, canvas)
+  return { role: roleFrom(person, access), visitor: !durableFrom(person, access) }
+}
+
 /** The role and whether they may approve, from one read: what a room connection and the canvas
  *  page are told. Signed out, a guest's role. */
 export async function canvasAccessFor(

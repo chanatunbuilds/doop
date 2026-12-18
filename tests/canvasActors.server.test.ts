@@ -483,6 +483,28 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     expect((await bob.get(`/api/canvases/${team.id}/actor`)).status).toBe(403)
   })
 
+  it('revokes a link-only visitor after restart without affecting other shared actors', async () => {
+    const visitor = await new Client(server).signUp('viewer@example.com', 'Visitor')
+    const { id: userId } = await json<{ id: string }>(visitor.get('/api/me'))
+    const share = async (name: string) => {
+      const { id } = await json<Canvas>(ada.post('/api/canvases', { name }))
+      await json(ada.patch('/api/canvases/' + id, { linkAccess: 'edit' }))
+      await until(async () => (await actors.CanvasActor.get(id).accessVersion()) > 0)
+      return id
+    }
+    const visited = await share('Visited')
+    const other = await share('Other shared canvas')
+    const socket = await actorSocket(visitor, visited)
+    const version = () => actors.CanvasActor.get(other).accessVersion()
+    const previous = await version()
+    await reboot(undefined, { ADMIN_EMAILS: 'ada@example.com' })
+    expect((await ada.post('/api/auth/admin/ban-user', { userId })).status).toBe(200)
+    await socket.closed
+    expect(await version()).toBe(previous)
+    await ada.delete('/api/canvases/' + visited)
+    await ada.delete('/api/canvases/' + other)
+  })
+
   it('closes a banned account’s actor socket after the canvas was dropped from memory', async () => {
     await reboot(undefined, { CANVAS_IDLE_MS: '1500', ADMIN_EMAILS: 'ada@example.com' })
     await json(ada.post(`/api/canvases/${canvas.id}/members`, { email: 'bob@example.com' }))

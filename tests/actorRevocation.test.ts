@@ -9,7 +9,8 @@ import {
   setActorCanvas,
 } from '../server/actorFrames.ts'
 import { store } from '../server/store.ts'
-import { confirmActorRevocation } from '../server/accessReads.ts'
+import { confirmActorRevocation, recordActorVisitor, revokeActorVisits } from '../server/accessReads.ts'
+import { user } from '../server/db/auth-schema.ts'
 import { dropMember } from '../server/folders.ts'
 
 /**
@@ -44,6 +45,25 @@ beforeAll(async () => {
 }, 30_000)
 
 describe('revoking actor access by canvas id', () => {
+  it('retains one grant through account deletion and queues its revocation before clearing it', async () => {
+    const visitor = { id: 'visitor', name: 'Visitor', email: 'visitor@example.com' }
+    const record = () => recordActorVisitor(visitor.id, 'on-actor')
+    await db.insert(user).values(visitor)
+    expect(await record()).toBe(true)
+    expect(await record()).toBe(true)
+    await db.update(user).set({ banned: true }).where(eq(user.id, visitor.id))
+    expect(await record()).toBe(false)
+    await db.delete(user).where(eq(user.id, visitor.id))
+    expect(await record()).toBe(false)
+    expect(await db.select().from(t.actorTicketHolders)).toEqual([{ userId: visitor.id, canvasId: 'on-actor' }])
+    const grants = await revokeActorVisits(visitor.id)
+    expect(grants).toEqual([{ id: 'on-actor', token: expect.any(String) }])
+    expect(await db.select().from(t.actorTicketHolders)).toEqual([])
+    const [canvas] = await db.select().from(t.canvases).where(eq(t.canvases.id, 'on-actor'))
+    expect(canvas?.pendingActorRevoke).toBe(grants[0]!.token)
+    await confirmActorRevocation('on-actor', grants[0]!.token!)
+  })
+
   it('starts on known actors immediately, before the lookup for the rest finishes', async () => {
     revoked.length = 0
     setActorCanvas('known', true)

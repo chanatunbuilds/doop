@@ -130,6 +130,19 @@ export const canvases = pgTable(
   ],
 )
 
+/* A visitor may still have a live actor socket after an app restart. Store only
+   the pair needed to revoke it on account removal, never the ticket or URL. */
+export const actorTicketHolders = pgTable(
+  'actor_ticket_holders',
+  {
+    userId: text('user_id').notNull(),
+    canvasId: text('canvas_id')
+      .notNull()
+      .references(() => canvases.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.canvasId] }), index('actor_ticket_canvas_idx').on(t.canvasId)],
+)
+
 /** Per-user feature flags (server/featureFlags.ts): a row turns `flag` on for
  *  `user_id`; no row is off. Changed with `bun run flags`, read every 30s. */
 export const featureFlags = pgTable(

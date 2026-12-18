@@ -664,7 +664,7 @@ function buildAuth() {
         update: {
           after: async (user) => {
             if ((user as { banned?: boolean | null }).banned)
-              revokeUserActorAccess(
+              await revokeUserActorAccess(
                 user.id,
                 (await canvasesFor(user.id)).map((canvas) => canvas.id),
               )
@@ -672,7 +672,7 @@ function buildAuth() {
         },
         delete: {
           after: async (user) => {
-            revokeUserActorAccess(user.id, deletingReach.get(user.id) ?? [])
+            await revokeUserActorAccess(user.id, deletingReach.get(user.id) ?? [])
             deletingReach.delete(user.id)
           },
         },

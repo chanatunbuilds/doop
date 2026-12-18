@@ -17,7 +17,7 @@ import type {
 } from '../actors/actor.ts'
 import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import type { CanvasRole } from '../shared/canvasRole.ts'
-import { confirmActorRevocation, readActorRevocations } from './accessReads.ts'
+import { confirmActorRevocation, readActorRevocations, revokeActorVisits } from './accessReads.ts'
 import { seedContent } from './actorContent.ts'
 import { actorCanvasIds, isActorCanvas, setActorCanvas } from './actorCanvasRegistry.ts'
 import { appliedRevision, noteAppliedBaseline } from './actorWriters.ts'
@@ -251,13 +251,17 @@ export function resumeActorRevocations() {
   if (env.DURABLE_ACTORS_CONTROL_PLANE_URL) revokeFromRows('pending', 0)
 }
 
-/** An account was banned or deleted: close its sockets on every actor canvas it
- *  may hold one on, loaded or not (sockets are checked only when they open, and
- *  one can outlive its canvas's time in memory). That is every canvas it can
- *  reach (`reachable`; empty once a deletion has removed its memberships) and
- *  every canvas whose actor gave it a ticket since boot. */
-export function revokeUserActorAccess(userId: string, reachable: readonly string[]) {
-  revokeActorAccess(...new Set([...reachable, ...(ticketsBy.get(userId)?.keys() ?? [])]))
+/** An account was banned or deleted. Its durable memberships, recorded link
+ *  visits and in-memory tickets can each cover different actor canvases. */
+export async function revokeUserActorAccess(userId: string, reachable: readonly string[]) {
+  const known = new Set([...reachable, ...(ticketsBy.get(userId)?.keys() ?? [])])
+  const visits = await revokeActorVisits(userId).catch((error: unknown) => {
+    console.error('[canvas actors] could not read visitor grants, retrying', error)
+    setTimeout(() => void revokeUserActorAccess(userId, []), MAX_RETRY_MS).unref()
+    return []
+  })
+  for (const { id } of visits) known.delete(id)
+  revokeActorAccess(...known, ...visits)
 }
 
 export async function readActorStreams(canvasId: string, ids: string[]) {

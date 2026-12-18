@@ -1029,7 +1029,10 @@
 - Canvas actors are optional. The server grants role-scoped WebSocket access for eligible
   canvases and revokes sockets when access changes. The actor owns frame and component writes
   and keeps retry receipts. The app database tracks ownership and access through
-  migration 0075. See [the setup and rollback steps](../README.md#optional-canvas-actors).
+  migration 0075. Migration 0076 records the user and canvas IDs for visitors who have no
+  membership. After a restart, a ban or account deletion can still revoke those sockets.
+  Revocation queues the affected canvases and removes the visitor's records in one transaction.
+  Deleting a canvas also clears its records. See [the setup and rollback steps](../README.md#optional-canvas-actors).
 - Actor code imports only shared modules, its own modules and runtime dependencies.
   Generate its SQLite migrations with `bun run actors:migrations` and regenerate the client with
   `bun run actors:generate` after changing the contract. CI checks the output and exercises a

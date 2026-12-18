@@ -18,7 +18,7 @@ import {
   canManageCanvas,
   canvasAccessFor,
   canvasesAllowing,
-  canvasRole,
+  actorTicketAccess,
   canvasNamesFor,
   listedCanvasesFor,
   mayFileIn,
@@ -39,6 +39,7 @@ import type { AgentScope } from '../../shared/customAgents.ts'
 import type { CanvasSkills } from '../../shared/skills.ts'
 import { activeAgentTasks } from '../../shared/agentActivity.ts'
 import { ACTIVITY_SHOWN, colorFor } from '../../shared/types.ts'
+import { recordActorVisitor } from '../accessReads.ts'
 import { readActorStreams, actorFrameGrant, isActorCanvas, noteActorTicket } from '../actorFrames.ts'
 import * as userEvents from '../userEvents.ts'
 import { userActor, requireCanvas, ROLE_DENIED } from '../middleware/canvasAccess.ts'
@@ -262,16 +263,19 @@ export function mountCanvasRoutes(app: express.Express): void {
     let role: CanvasRole | null = null
     /* read after the actor's access version, so a revocation in between voids the ticket */
     actorFrameGrant(canvas.id, async () => {
-      const current = store.getCanvas(canvas.id)
+      let visitor = false
       /* an access change that lands while this reads (the canvas's, or any workspace's: the
          database may file it elsewhere than the server's copy) is read again, uncached */
       for (let attempt = 0; ; attempt++) {
         const mark = joinMark(canvas.id)
-        role = current ? await canvasRole(user.id, current) : null
+        const access = await actorTicketAccess(user.id, canvas)
+        role = access.role
+        visitor = access.visitor
         if (joinMark(canvas.id) === mark) break
         if (attempt >= 2) return undefined
       }
-      if (!current || !role || !store.getCanvas(canvas.id)) return undefined
+      if (!role || !store.getCanvas(canvas.id)) return undefined
+      if (visitor && !(await recordActorVisitor(user.id, canvas.id))) return undefined
       noteActorTicket(user.id, canvas.id, role)
       return {
         by: { name: user.name, kind: 'user', color: colorFor(user.name), ...(clientId ? { clientId } : {}) },

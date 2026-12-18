@@ -526,6 +526,13 @@
       "when": 1797577083127,
       "tag": "0075_canvas_actors_and_shared_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797578052274,
+      "tag": "0076_actor_ticket_holders",
+      "breakpoints": true
     }
   ]
 }
