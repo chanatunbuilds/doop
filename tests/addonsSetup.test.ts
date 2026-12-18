@@ -6,14 +6,18 @@ import { expect, test, vi } from 'vitest'
 import { viteBuild } from '../scripts/bench-canvas/viteBuild.ts'
 import { serverCommand } from './harness.ts'
 
-vi.mock('../server/optionalEnv.ts', () => ({ optionalLocalSettings: ['SAMPLE_SERVICE_KEY'] }))
+vi.mock('../server/optionalEnv.ts', () => ({
+  optionalEnv: { SAMPLE_SERVICE_KEY: {}, SAMPLE_CLIENT_SECRET: {} },
+  optionalLocalSettings: ['SAMPLE_SERVICE_KEY'],
+}))
 
-test('test and benchmark servers blank optional service settings inherited from the shell', () => {
-  const shell = { SAMPLE_SERVICE_KEY: 'synthetic' }
+test('test and benchmark servers blank even optional credentials the local launcher keeps', () => {
+  const shell = { SAMPLE_SERVICE_KEY: 'synthetic', SAMPLE_CLIENT_SECRET: 'synthetic' }
+  const cleared = { SAMPLE_SERVICE_KEY: '', SAMPLE_CLIENT_SECRET: '' }
   const testServer = serverCommand()
   const bench = serverCommand('cache', 'reference')
-  expect({ ...shell, ...testServer.env }).toEqual({ SAMPLE_SERVICE_KEY: '' })
-  expect({ ...shell, ...bench.env }).toEqual({ SAMPLE_SERVICE_KEY: '', NODE_COMPILE_CACHE: 'cache' })
+  expect({ ...shell, ...testServer.env }).toEqual(cleared)
+  expect({ ...shell, ...bench.env }).toEqual({ ...cleared, NODE_COMPILE_CACHE: 'cache' })
   expect(bench.args).toEqual([join('reference', 'server', 'index.ts')])
 })
 

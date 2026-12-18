@@ -7,7 +7,7 @@ import path from 'node:path'
 import { expect, inject } from 'vitest'
 import WebSocket from 'ws'
 import { withDefaultHeaders } from '../server/defaultHeaders.ts'
-import { optionalLocalSettings } from '../server/optionalEnv.ts'
+import { optionalEnv } from '../server/optionalEnv.ts'
 
 /**
  * Shared rig for the integration tests: a REAL server, spawned as a child
@@ -135,8 +135,9 @@ export function serverCommand(
   checkout = ROOT,
 ): { command: string; args: string[]; env: Record<string, string> } {
   // The shared pool and benchmark also boot servers outside Vitest workers.
-  // Clear optional services here, before applying a test's explicit settings.
-  const env = Object.fromEntries(optionalLocalSettings.map((key) => [key, '']))
+  // Clear every optional setting, including credentials the local launcher keeps.
+  // A test can still supply explicit overrides when it boots the server.
+  const env = Object.fromEntries(Object.keys(optionalEnv).map((key) => [key, '']))
   if (compileCache) env.NODE_COMPILE_CACHE = compileCache
   return {
     command: process.execPath,
