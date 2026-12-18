@@ -32,6 +32,12 @@ vi.mock('../server/posthog/connection.ts', async (importOriginal) => ({
   getConnection: mocks.getConnection,
 }))
 
+vi.mock('../server/posthog/insights.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/posthog/insights.ts')>()),
+  topPages: async () => [{ url: 'https://shop.example/' }],
+  pageInsights: async () => ({ page: 'https://shop.example/', traffic: { pageviews: 42 } }),
+}))
+
 const actions = await import('../server/actions.ts')
 const resident = await import('../server/resident.ts')
 
@@ -95,4 +101,16 @@ it('leaves the tools out when the requester has no connection', async () => {
   expect(tools).not.toContain('get_page_insights')
   expect(tools).not.toContain('list_posthog_pages')
   expect(tools).toContain('screenshot_frame')
+})
+
+it('can answer a review without editing after reading PostHog', async () => {
+  const state = resident.newRunState({ requesterId: 'ann', noChange: {} })
+  const actor = actions.resolveActor({ name: 'Reviewer', kind: 'agent' })
+  const run = (name: string, input: Record<string, unknown>) =>
+    resident.execTool({ type: 'tool_use', id: name, name, input }, 'canvas-review', actor, state)
+  expect((await run('list_posthog_pages', {})).is_error).toBeFalsy()
+  expect((await run('get_page_insights', { url: 'https://shop.example/' })).is_error).toBeFalsy()
+  const answer = 'The page had 42 views.'
+  expect((await run('finish_without_changes', { reason: 'review', answer })).is_error).toBeFalsy()
+  expect(state.noChange?.answer).toBe(answer)
 })

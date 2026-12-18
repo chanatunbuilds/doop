@@ -36,6 +36,8 @@ const BEFORE_ANSWER = new Set([
   'search_logos',
   'search_images',
   'search_inspiration',
+  'list_posthog_pages',
+  'get_page_insights',
 ])
 
 export async function execTool(
