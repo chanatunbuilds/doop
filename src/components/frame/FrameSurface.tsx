@@ -1,10 +1,11 @@
 import type { FrameLayerProps } from './frameLayerProps'
 import { useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { discardZoomPreview } from '../../lib/visibleFrameZoom'
+import { useCamera } from '../../lib/camera'
+import { discardZoomPreview, setFrameDensity } from '../../lib/visibleFrameZoom'
 import { isCanvasElement } from '../../lib/drawing'
 import { FRAME_BOOTSTRAP } from '../../lib/frameRuntime'
-import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY, counterZoom } from '../../lib/layoutZoom'
+import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY, counterZoom, layoutZoomFor, MAX_ZOOM } from '../../lib/layoutZoom'
 import { imageBoxStyle } from '../../lib/imageCrop'
 import { PixelGrid } from '../PixelGrid'
 import { cn } from '@/lib/utils'
@@ -56,6 +57,16 @@ export function FrameSurface({
 }: SurfaceProps) {
   const standalone = isCanvasElement(frame.html)
   const { homeRef, runtimeReady, syncCursor, bleed, shownHtml } = frameDocument
+  // A new shape has no previous pixels to preserve. Start it sharp so a delayed
+  // stage capture cannot take the next drawing gesture out of hit testing.
+  useLayoutEffect(() => {
+    const iframe = iframeRef.current
+    if (!standalone || !FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY || !iframe || iframe.parentElement !== homeRef.current)
+      return
+    const density = layoutZoomFor(useCamera.getState().viewport.zoom, MAX_ZOOM)
+    if (density > 1) setFrameDensity(iframe, density)
+  }, [homeRef, iframeRef, standalone])
+
   // The backing layer is only valid for this exact document and size.
   useLayoutEffect(() => {
     const iframe = iframeRef.current

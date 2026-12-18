@@ -54,7 +54,14 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.click('[aria-label="Circle"]')
     await drag([220, 200], [320, 260])
     expect((await waitForFrames(1))[0]).toMatchObject({ width: 50, height: 50 })
-    expect(await page.$eval('iframe', (el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+    // The circle must already be sharp. A delayed stage capture can swallow the next press.
+    expect(
+      await page.$eval('iframe', (el) => ({
+        background: getComputedStyle(el).backgroundColor,
+        density: getComputedStyle(el).zoom,
+        width: el.getBoundingClientRect().width,
+      })),
+    ).toEqual({ background: 'rgba(0, 0, 0, 0)', density: '2', width: 100 })
     await page.keyboard.press('r')
     await page.keyboard.down('Shift')
     await drag([450, 200], [600, 270])

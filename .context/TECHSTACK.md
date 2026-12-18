@@ -1241,6 +1241,8 @@
   documents keep design-px viewports and rasterize at k×, out of process too (a transform on
   the iframe only stretched a 1× raster there); k is the whole number at or above the zoom,
   since the iframe box snaps to whole pixels and only a whole k keeps every design size exact.
+  Standalone shapes start at the current density so sharpening a newly drawn shape never
+  captures the stage during the next press (`drawingShapes.browser.test.ts`).
   Elsewhere (`FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY` false) each `FrameView` iframe undoes k (`zoom: 1/k`, `scale(k)`); `src/lib/layoutZoom.ts` snaps k to a
   float32 whose inverse multiplies back to exactly 1, since engines multiply zoom in float32.
   WebKit (Safari) rasterizes a composited layer at its CSS size, so a transform-only
