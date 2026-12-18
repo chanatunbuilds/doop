@@ -1500,9 +1500,11 @@ function RunsPanel({
         .listRuns(automation.id)
         .then((list) => {
           setRuns((current) => {
-            if (!current || current.length <= 20) return list
+            if (!current || current.length <= 20 || list.length < 20) return list
+            // The refreshed page replaces its whole time range, including any resolved watch warning.
+            const oldest = list.at(-1)!.startedAt
             const fresh = new Set(list.map((run) => run.id))
-            return [...list, ...current.filter((run) => !fresh.has(run.id))]
+            return [...list, ...current.filter((run) => run.startedAt <= oldest && !fresh.has(run.id))]
           })
         })
         .catch(console.error)
