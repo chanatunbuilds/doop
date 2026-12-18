@@ -59,14 +59,14 @@ sequenceDiagram
   M-->>A: result, notes, human feedback
 ```
 
-Every tool call is one transaction: if the tool fails halfway (an import that cannot finish, a call that exceeds
-its work budget), nothing it did is kept. Tools that work through many items are the exception and keep each item
-as it finishes: `update_library_everywhere` (per canvas), `create_component` with `replace_matching` (per frame),
-`import_component` copying from a canvas that is not a library (per component), `create_components` (per entry)
-and multi-frame imports such as a website (per frame). A failure part way leaves the finished
-items in place, so check what landed before retrying the whole call. Nothing leaves the server before the commit,
-so people never see half a change. Writes go through the same entry the browser's edits use, which also covers
-canvases kept in a canvas actor.
+Most tool calls run in one transaction. If a call exceeds its work budget, the transaction rolls back.
+Some tools commit each item separately. `update_library_everywhere` commits per canvas, `import_component`
+from a non-library canvas per component, `create_components` per entry and multi-frame website imports per
+frame. After a failure, check which items landed before retrying. Each committed change uses the same write
+path as a browser edit, including on canvases kept in a canvas actor.
+
+`create_component` creates a main from markup or an existing element. Other copies remain plain markup
+until you replace them explicitly.
 
 ### Instructions and the guide
 

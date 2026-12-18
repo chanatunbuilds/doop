@@ -175,7 +175,7 @@ Props are declared in the template with `data-doop-prop`, or inferred, and set o
 | `data-doop-prop="src:image"`                  | An attribute (`href:link`, `aria-expanded:open`, …)               |
 | `data-doop-prop="style.color:accent"`         | One style property                                                |
 | `data-doop-prop="--card-accent:accent"`       | A custom property, for CSS to read                                |
-| several, separated by `;`                     | `data-doop-prop="title; href:link"`                               |
+| `data-doop-prop="title, href:link"`           | Two bindings separated by a comma, for the text and `href`        |
 | `data-doop-if="icon"`                         | A boolean prop: the element is shown only when it is on           |
 | An **enum** prop in the definition            | No markup: it sets `data-<name>` on the root, so a variant is CSS |
 
@@ -305,8 +305,11 @@ With the default compact storage, the inspector and agents can change linked ins
 the observed frame version, target identity, definition revision, relevant prior values and request ID.
 The storage owner validates the command, commits the change and records enough information for guarded
 undo. An edit to a different field can survive undo. A stale target needs fresh inspection. The browser
-retains a refused draft in the session. Agents inspect the desired part and field with
-`inspect_instances` and pass its binding back to `update_instances` with `part_edit` or `child_swap`.
+retains a refused draft in the session. Agents call `get_frame` with `frame_id` and
+`inspect_instances`. For a text edit, set `inspect_instances` to
+`{ "instance_id": "card", "part": "title", "field": "text" }` and pass the returned binding to
+`update_instances` in `part_edit`. To swap a keyed child, inspect its `instance_id` with `swap_to`
+and pass the returned binding in `child_swap`.
 Up to 20 independent edits on one frame share a receipt.
 
 The browser pages source by viewport. For large linked frames, the server sizes the page using expanded

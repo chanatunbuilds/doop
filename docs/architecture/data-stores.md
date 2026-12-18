@@ -114,8 +114,8 @@ The diagram shows logical relationships. Check the [schema](../../server/db/sche
   their next call.
 - Live agent streams into a frame and their playback. A frame cut off by a restart keeps what it had.
 - Write queues: frame saves are debounced briefly and most other rows are written in the background, one row's
-  writes in order, a failed one retried and counted on `/healthz/store`. A clean shutdown waits for all of them (up
-  to `SHUTDOWN_LIMIT_MS`), so only a crash can lose the last fraction of a second of edits.
+  writes in order, a failed one retried and counted on `/healthz/store`. Shutdown tries to flush pending writes
+  within `SHUTDOWN_LIMIT_MS`. A crash, a failed final save or a timeout can lose edits that have yet to reach storage.
 - Caches and limits: frame renders, thumbnail freshness, icon and photo copies (backed by object storage),
   inspiration results, upload tickets, rate limits. All rebuild or reset on restart.
 
