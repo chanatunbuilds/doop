@@ -217,7 +217,6 @@ export const automations = {
   noRunsScheduled: 'The first one is on the schedule.',
   noRunsFinish: 'Finish the setup and turn it on, or run it now.',
   nothingNew: 'Nothing new',
-  reconnectMeta: 'Reconnect Meta',
   openCanvas: 'Open {name}',
   canvasLower: 'canvas',
   showOlder: 'Show older',

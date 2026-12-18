@@ -1628,7 +1628,7 @@ function RunsPanel({
                       className="self-start text-label font-semibold text-accent-ink hover:underline"
                       onClick={() => navigate('/integrations')}
                     >
-                      {t('automations.reconnectMeta')}
+                      {t('automations.reconnect')}
                     </Pressable>
                   ) : r.canvasId && r.status === 'ok' ? (
                     <Pressable

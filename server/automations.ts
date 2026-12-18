@@ -140,6 +140,12 @@ function isWatch(trigger: AutomationRow['trigger']): trigger is WatchTrigger {
   return trigger.type !== 'schedule' && trigger.type !== 'approval'
 }
 
+/** One outstanding warning per watch. Its id cannot collide with a run's nanoid.
+ * A failed reading didn't start a workflow, so it never consumes the watch window. */
+function watchWarningId(id: string): string {
+  return `watch:${id}`
+}
+
 /** Read a watch trigger once through the extension that owns it. */
 async function readWatch(row: Pick<AutomationRow, 'ownerId' | 'trigger'>): Promise<AutomationWatchReading> {
   if (!isWatch(row.trigger)) throw new StepError('not a watch trigger')
@@ -309,8 +315,11 @@ export async function updateAutomation(
       if (body.schedule !== undefined) patch.schedule = parsed.schedule
       if (body.steps !== undefined) patch.steps = parsed.steps
       if (body.trigger !== undefined) patch.trigger = parsed.trigger
+      const triggerChanged = JSON.stringify(current.trigger) !== JSON.stringify(parsed.trigger)
+      if (isWatch(current.trigger) && (triggerChanged || !parsed.enabled))
+        await tx.delete(automationRuns).where(eq(automationRuns.id, watchWarningId(id)))
       if (
-        JSON.stringify(current.trigger) !== JSON.stringify(parsed.trigger) ||
+        triggerChanged ||
         (!current.enabled && parsed.enabled) ||
         (incompleteReason(current.steps, current.trigger) && !incompleteReason(parsed.steps, parsed.trigger))
       )
@@ -708,7 +717,7 @@ export async function runAutomation(
         const [latest] = await tx
           .select({ startedAt: automationRuns.startedAt })
           .from(automationRuns)
-          .where(eq(automationRuns.automationId, id))
+          .where(and(eq(automationRuns.automationId, id), ne(automationRuns.id, watchWarningId(id))))
           .orderBy(desc(automationRuns.startedAt))
           .limit(1)
         if (latest && Date.now() - latest.startedAt < opts.windowMs) return undefined
@@ -764,6 +773,7 @@ export async function runAutomation(
         links: [],
         ...(opts.watched?.brief ? { briefs: [opts.watched.brief] } : {}),
       }
+      if (opts.watched) await tx.delete(automationRuns).where(eq(automationRuns.id, watchWarningId(id)))
       const [created] = await tx
         .insert(automationRuns)
         .values({
@@ -898,16 +908,60 @@ export async function tick(now = Date.now()): Promise<number> {
  *  at most once per window: a page that stays bad for a week gets one
  *  redesign, not one every quarter hour. The latest run, whoever started
  *  it, is the record of that: checked here before PostHog is asked, and
- *  again under the automation's lock when the run is created. A reading
- *  that cannot be taken is logged and retried at the next interval. */
+ *  again under the automation's lock when the run is created. A rejected
+ *  connection stays visible until a reading succeeds. */
 async function checkWatch(row: AutomationRow, now: number): Promise<void> {
   if (!isWatch(row.trigger) || (await isBanned(row.ownerId))) return
   const windowMs = row.trigger.days * 86_400_000
   const last = (await lastRuns([row.id])).get(row.id)
-  if (last && now - last.startedAt < windowMs) return
-  const reading = await readWatch(row)
-  if (!reading.fired) return
-  await runAutomation(row.id, { watched: { ...reading, updatedAt: row.updatedAt }, windowMs })
+  const warningId = watchWarningId(row.id)
+  if (last && last.id !== warningId && now - last.startedAt < windowMs) return
+  let reading: AutomationWatchReading | undefined
+  try {
+    reading = await readWatch(row)
+  } catch (error) {
+    if (!(error instanceof StepError && error.failure === 'reconnect')) throw error
+  }
+  if (reading?.fired) {
+    await runAutomation(row.id, { watched: { ...reading, updatedAt: row.updatedAt }, windowMs })
+    return
+  }
+  if (reading && last?.id !== warningId) return
+  if (await isBanned(row.ownerId)) return
+  await db.transaction(async (tx) => {
+    // Ignore a late response after an edit, deletion, newer poll or manual run.
+    const [current] = await tx.select().from(automations).where(eq(automations.id, row.id)).for('update')
+    if (
+      !current?.enabled ||
+      current.ownerId !== row.ownerId ||
+      current.updatedAt !== row.updatedAt ||
+      current.nextRunAt !== scheduleNext(row, now)
+    )
+      return
+    if (reading) {
+      await tx.delete(automationRuns).where(eq(automationRuns.id, warningId))
+      return
+    }
+    const [latest] = await tx
+      .select({ id: automationRuns.id })
+      .from(automationRuns)
+      .where(eq(automationRuns.automationId, row.id))
+      .orderBy(desc(automationRuns.startedAt))
+      .limit(1)
+    if (latest?.id !== last?.id) return
+    const times = { startedAt: now, endedAt: Math.max(now, Date.now()) }
+    await tx
+      .insert(automationRuns)
+      .values({
+        id: warningId,
+        automationId: row.id,
+        ...times,
+        status: 'failed',
+        failure: 'reconnect',
+        error: 'Reconnect PostHog to resume page readings.',
+      })
+      .onConflictDoUpdate({ target: automationRuns.id, set: times })
+  })
 }
 
 let timer: NodeJS.Timeout | undefined

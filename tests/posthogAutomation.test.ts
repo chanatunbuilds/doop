@@ -5,7 +5,7 @@ import { desc, eq } from 'drizzle-orm'
 import { db } from '../server/db/index.ts'
 import { automationRuns, automations, tasks } from '../server/db/schema.ts'
 import { isBanned } from '../server/auth.ts'
-import { advanceRun, createAutomation, updateAutomation, runAutomation, tick } from '../server/automations.ts'
+import { advanceRun, createAutomation, listRuns, updateAutomation, runAutomation, tick } from '../server/automations.ts'
 import { connect, disconnect } from '../server/posthog/connection.ts'
 import { evaluatePostHogWatch, insightsBrief, insightsSummary, watchReading } from '../server/posthog/automation.ts'
 import { pageInsights } from '../server/posthog/insights.ts'
@@ -255,6 +255,63 @@ describe('the PostHog watch trigger', () => {
     expect(await tick(Date.now() + 3_600_000)).toBe(1)
     await vi.waitFor(async () => expect(await db.select().from(automationRuns)).toHaveLength(2))
     expect(readings).toBe(2)
+  })
+
+  it.each([401, 403, 404])('shows the owner a reconnect after %i and retries next interval', async (status) => {
+    const automation = await createAutomation(owner.id, {
+      name: 'Revoked',
+      trigger: watch(40),
+      steps: [{ ...agentStep, canvasId: canvas.id }],
+    })
+    if (typeof automation === 'string') throw new Error(automation)
+    const first = automation.nextRunAt!
+    denied = status
+    try {
+      expect(await tick(first)).toBe(1)
+      await vi.waitFor(async () =>
+        expect(await listRuns(owner.id, automation.id)).toMatchObject([
+          { status: 'failed', failure: 'reconnect', error: expect.stringContaining('PostHog') },
+        ]),
+      )
+      expect(await listRuns('someone-else', automation.id)).toBeUndefined()
+      expect(await db.select().from(tasks)).toHaveLength(0)
+      expect(await tick(first + POSTHOG_WATCH_INTERVAL_MS - 1)).toBe(0)
+    } finally {
+      denied = 0
+    }
+    expect(await tick(first + POSTHOG_WATCH_INTERVAL_MS)).toBe(1)
+    await vi.waitFor(async () => expect(await agentBrief()).toContain('Scroll depth (200 visits)'))
+    expect(await listRuns(owner.id, automation.id)).toMatchObject([{ status: 'running', failure: null }])
+    expect(await tick(first + 2 * POSTHOG_WATCH_INTERVAL_MS)).toBe(1)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(readings).toBe(1)
+  })
+
+  it('keeps only one warning and clears it even when the recovered reading stays below the line', async () => {
+    const automation = await createAutomation(owner.id, {
+      name: 'Quiet',
+      trigger: watch(60),
+      steps: [{ ...agentStep, canvasId: canvas.id }],
+    })
+    if (typeof automation === 'string') throw new Error(automation)
+    await disconnect(owner.id)
+    const first = automation.nextRunAt!
+    for (const due of [first, first + POSTHOG_WATCH_INTERVAL_MS]) {
+      expect(await tick(due)).toBe(1)
+      await vi.waitFor(async () =>
+        expect(await listRuns(owner.id, automation.id)).toMatchObject([
+          { startedAt: due, status: 'failed', failure: 'reconnect' },
+        ]),
+      )
+    }
+    const renamed = await updateAutomation(owner.id, automation.id, { name: 'Same watch' })
+    expect(renamed).toMatchObject({ lastRun: { status: 'failed', failure: 'reconnect' } })
+    if (!renamed || typeof renamed === 'string') throw new Error('rename failed')
+    await connect(owner.id, { host: base, key: KEY, projectId: '9' })
+    expect(await tick(renamed.nextRunAt!)).toBe(1)
+    await vi.waitFor(async () => expect(await listRuns(owner.id, automation.id)).toEqual([]))
+    expect(readings).toBe(1)
+    expect(await db.select().from(tasks)).toHaveLength(0)
   })
 
   it('reads and stays quiet while the line is not crossed', async () => {

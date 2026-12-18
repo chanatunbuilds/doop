@@ -212,7 +212,6 @@ export const automations: Catalog['automations'] = {
   noRunsScheduled: 'Первый запуск запланирован.',
   noRunsFinish: 'Завершите настройку и включите автоматизацию или запустите сейчас.',
   nothingNew: 'Ничего нового',
-  reconnectMeta: 'Переподключить Meta',
   openCanvas: 'Открыть {name}',
   canvasLower: 'холст',
   showOlder: 'Показать предыдущие',

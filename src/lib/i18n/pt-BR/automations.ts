@@ -213,7 +213,6 @@ export const automations: Catalog['automations'] = {
   noRunsScheduled: 'A primeira está no agendamento.',
   noRunsFinish: 'Conclua a configuração e ative, ou execute agora.',
   nothingNew: 'Nada de novo',
-  reconnectMeta: 'Reconectar Meta',
   openCanvas: 'Abrir {name}',
   canvasLower: 'canvas',
   showOlder: 'Mostrar anteriores',

@@ -186,7 +186,6 @@ export const automations: Catalog['automations'] = {
   noRunsScheduled: '首次运行已排入计划。',
   noRunsFinish: '完成配置并开启，或直接立即运行。',
   nothingNew: '无新内容',
-  reconnectMeta: '重新连接 Meta',
   openCanvas: '打开 {name}',
   canvasLower: '画布',
   showOlder: '显示更早记录',
