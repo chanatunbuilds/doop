@@ -24,6 +24,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { optionalLocalSettings } from '../../server/optionalEnv.ts'
 
 const PASSWORD = 'password12345'
 const DEFAULT_USER = 'dev@doop.test'
@@ -37,8 +38,16 @@ const SILENCED = [
   /* product analytics */
   'POSTHOG_KEY',
   'VITE_POSTHOG_KEY',
+  'GLASSRAY_API_KEY',
+  'GLASSRAY_ENDPOINT',
+  /* Keep test accounts and canvases off configured actor services. */
+  'DURABLE_ACTORS_CONTROL_PLANE_URL',
+  'DURABLE_ACTORS_PROJECT_ID',
+  'DURABLE_ACTORS_API_KEY',
+  'CANVAS_ACTORS_SIGNUP_CAP',
   /* mail to real people (its presence would also require verifying every new account's email) */
   'SMTP_HOST',
+  ...optionalLocalSettings,
   /* a limit on who may sign up, which would refuse the local accounts (@doop.test) */
   'SIGNUP_EMAIL_DOMAINS',
   /* a storage bucket: uploads stay on disk, in the app's own folder */
