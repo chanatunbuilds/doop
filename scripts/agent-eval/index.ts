@@ -66,11 +66,13 @@ await using cleanup = new AsyncDisposableStack()
 const appDir = path.join(homedir(), '.doop-local', APP)
 if (existsSync(appDir)) throw new Error(`The app ${APP} already exists`)
 const local = path.join(import.meta.dirname, '..', 'local', 'index.ts')
-execFileSync(process.execPath, [local, 'up', APP, '--prod', '--seed', 'none', '--no-sign-in'], { stdio: 'inherit' })
+const record = path.join(appDir, 'app.json')
+// The launcher records the app before the build and signup steps can fail.
 cleanup.defer(() => {
-  execFileSync(process.execPath, [local, 'down', APP, '--delete'], { stdio: 'inherit' })
+  if (existsSync(record)) execFileSync(process.execPath, [local, 'down', APP, '--delete'], { stdio: 'inherit' })
 })
-const app = JSON.parse(readFileSync(path.join(appDir, 'app.json'), 'utf8')) as {
+execFileSync(process.execPath, [local, 'up', APP, '--prod', '--seed', 'none', '--no-sign-in'], { stdio: 'inherit' })
+const app = JSON.parse(readFileSync(record, 'utf8')) as {
   url: string
   apiPort: number
 }
