@@ -1,7 +1,17 @@
-node_modules
-dist
-data
-data.*/
-.git
-.env
-.env.local
+# Safe default for builders that only read this file. Keep the app standalone.
+addons
+**/node_modules
+**/target
+**/dist
+**/data
+**/data.*/
+**/.claude
+**/.git
+**/.env*
+**/.npmrc
+**/.netrc
+**/.ssh
+**/*.pem
+**/*.key
+**/public/*-plugin
+**/public/optional
