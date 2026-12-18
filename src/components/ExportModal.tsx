@@ -25,6 +25,7 @@ import { SelectionBar, SelectionBarAction } from './ui/selection-bar'
 import { useT, type Translate } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { trackExport } from '../lib/exportEvents'
+import { posthog } from '../lib/posthog'
 import { useChecklist } from '../hooks/use-checklist'
 
 function checklistCopy(t: Translate, destination: string, count: number, target?: ExportTarget): ExportChecklist {
@@ -102,6 +103,7 @@ export function ExportModal({
   if (dialog) return <dialog.Dialog frames={dialog.frames} onClose={onClose} />
 
   function pick(id: string) {
+    posthog.capture('frames_export_picked', { destination: id, frame_count: frames.length })
     const picked = targets.find((item) => item.id === id)
     if (picked && 'Dialog' in picked) {
       // Always use the opening selection, even after clearing another checklist.

@@ -7,6 +7,7 @@ import { MAX_PDF_FRAMES } from '../shared/pdfLimits'
 import { useExportTargets } from '../src/integrations/optionalIntegrations'
 import { ExportModal } from '../src/components/ExportModal'
 import { api } from '../src/lib/api'
+import { posthog } from '../src/lib/posthog'
 import { useStore } from '../src/lib/store'
 import { downloadFramesPdf, downloadFramesPrintPdf } from '../src/lib/frameExport'
 
@@ -116,6 +117,10 @@ it('lists PDF pages in reading order and downloads the checked frames as one PDF
   const dialog = await open(row)
   await click(card(dialog, 'PDF document'))
   expect(dialog.textContent).toContain('Export as PDF')
+  expect(posthog.capture).toHaveBeenCalledExactlyOnceWith('frames_export_picked', {
+    destination: 'pdf',
+    frame_count: 2,
+  })
   const names = Array.from(dialog.querySelectorAll('[aria-label="Frames to export"] label .font-medium')).map(
     (b) => b.textContent,
   )
