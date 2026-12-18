@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { plainWording } from '../zodWording.ts'
 import { COMPONENT_TOOLS } from '../componentTools.ts'
 import { previewDescription, previewProps } from '../componentPreview.ts'
+import { LIST_PAGES_DESCRIPTION, PAGE_INSIGHTS_DESCRIPTION } from '../posthog/extension.ts'
 
 interface ResidentSchemaOptions<Key extends string> {
   /** the Doop Agent's own wording, for a parameter its run gives another meaning (a page from its page list) */
@@ -153,6 +154,8 @@ const SHARED_PARAMETERS = {
     describe: { pageId: "The page; defaults to the start frame's page (the first page when clearing)" },
   }),
   set_canvas_thumbnail: residentParameters(TOOL_SHAPES.set_canvas_thumbnail),
+  list_posthog_pages: residentParameters(TOOL_SHAPES.list_posthog_pages),
+  get_page_insights: residentParameters(TOOL_SHAPES.get_page_insights),
   export_layer: residentParameters(TOOL_SHAPES.export_layer),
   list_frame_versions: residentParameters(TOOL_SHAPES.list_frame_versions),
   restore_frame_version: residentParameters(TOOL_SHAPES.restore_frame_version),
@@ -475,6 +478,16 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: jsonSchemaOf(SHARED_PARAMETERS.export_layer),
   },
   {
+    name: 'list_posthog_pages',
+    description: LIST_PAGES_DESCRIPTION,
+    input_schema: jsonSchemaOf(SHARED_PARAMETERS.list_posthog_pages),
+  },
+  {
+    name: 'get_page_insights',
+    description: PAGE_INSIGHTS_DESCRIPTION,
+    input_schema: jsonSchemaOf(SHARED_PARAMETERS.get_page_insights),
+  },
+  {
     name: 'list_frame_versions',
     description:
       'List the earlier states of a frame on this canvas, newest first: every design a replace, a rewrite or a restore overwrote, with who authored it (savedBy, savedByKind) and when. The frame as it is now is not in the list. HTML is not included — restore_frame_version brings a state back.',
@@ -502,8 +515,13 @@ TOOLS.push({
   input_schema: jsonSchemaOf(SCREENSHOT_COMPONENT_PARAMETERS),
 })
 
-export function toolsForRun(allowNoChange: boolean) {
-  return TOOLS.filter((tool) => allowNoChange || tool.name !== 'finish_without_changes')
+const POSTHOG_TOOLS = new Set(['list_posthog_pages', 'get_page_insights'])
+
+export function toolsForRun(postHogConnected: boolean, allowNoChange: boolean) {
+  return TOOLS.filter(
+    (tool) =>
+      (postHogConnected || !POSTHOG_TOOLS.has(tool.name)) && (allowNoChange || tool.name !== 'finish_without_changes'),
+  )
 }
 
 /** What a call is checked against, by tool, keeping the parameters it does not list (a tool's old spellings, below)

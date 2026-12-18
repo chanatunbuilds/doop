@@ -22,6 +22,7 @@ import type { Actor, AgentTask } from '../shared/types.ts'
 import { executeGuardedBatch } from './guardedBatch.ts'
 import { runRepoCards } from './githubRecon.ts'
 import { retryModelTurn } from './modelTurnRetry.ts'
+import { getConnection as getPostHogConnection } from './posthog/connection.ts'
 import { crashReason, failureDetail } from './runFailure.ts'
 import {
   systemFor,
@@ -427,7 +428,11 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     let turnsUsed = 0
 
     try {
-      const runTools = toolsForRun(allowNoChange)
+      /* PostHog reads go through the requester's own connection; without one
+         the tools are left out rather than offered and refused */
+      const postHogConnected =
+        !!runState.requesterId && !!(await getPostHogConnection(runState.requesterId).catch(() => undefined))
+      const runTools = toolsForRun(postHogConnected, allowNoChange)
       const skillsPrompt = canvas && requestedSkillsPrompt(canvas, { items, cards, comments }, role)
       const system = [{ text: systemFor(role, roster), cache: true }]
       if (skillsPrompt) system.push({ text: skillsPrompt, cache: true })

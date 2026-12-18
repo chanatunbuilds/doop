@@ -176,6 +176,7 @@ const schema = {
 
   /* ------------------------------------------------------ webhooks */
   WEBHOOK_ALLOW_PRIVATE_URLS: bool({ default: false }),
+  POSTHOG_ALLOW_PRIVATE_HOSTS: bool({ default: false }),
 
   /* ------------------------------------------------ resident agents */
   DOOP_AGENT_PROVIDER: str({ choices: ['anthropic', 'azure', 'mistral'], default: 'anthropic' }),

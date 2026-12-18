@@ -5,6 +5,7 @@ import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import type { CanvasRole } from '../shared/canvasRole.ts'
 import type { PullStep, SlackStep, LinearStep } from '../shared/automations.ts'
 import { linearExtension } from './linear/extension.ts'
+import { posthogExtension } from './posthog/extension.ts'
 import { slackExtension } from './slack/extension.ts'
 import { storybookExtension } from './storybook/extension.ts'
 
@@ -20,7 +21,7 @@ import { storybookExtension } from './storybook/extension.ts'
  */
 
 /** What an extension's tool answers — the SDK accepts exactly this. */
-interface McpToolResult {
+export interface McpToolResult {
   [key: string]: unknown
   content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[]
   isError?: boolean
@@ -120,4 +121,4 @@ export interface ServerExtension {
   ): Promise<{ summary: string; url?: string }>
 }
 
-export const extensions: ServerExtension[] = [linearExtension, slackExtension, storybookExtension]
+export const extensions: ServerExtension[] = [linearExtension, slackExtension, posthogExtension, storybookExtension]

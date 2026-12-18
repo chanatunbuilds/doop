@@ -52,6 +52,8 @@ import { listedFrameVersions, sharedToolHandler } from '../sharedToolHandlers.ts
 import { runCanvasWrite } from '../canvasWrites.ts'
 import { websiteAccessErrorMessage } from '../websiteAccess.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
+import { pageInsights, topPages } from '../posthog/insights.ts'
+import { withPostHog } from '../posthog/extension.ts'
 import {
   AGENT_IDEA_CATEGORIES,
   AGENT_ISSUE_CATEGORIES,
@@ -734,6 +736,17 @@ export async function runResidentTool(
           userId: runState.payerId ?? store.getCanvas(canvasId)?.ownerId,
         })
         return saved.ok ? ok('sent to the Doop team — carry on with the task') : fail(saved.error)
+      }
+      case 'list_posthog_pages':
+      case 'get_page_insights': {
+        const raw = block.input as { url?: unknown; days?: unknown; limit?: unknown }
+        const days = typeof raw.days === 'number' ? raw.days : undefined
+        const result = await withPostHog<unknown>(runState.requesterId, (connection) =>
+          block.name === 'get_page_insights'
+            ? pageInsights(connection, { url: String(raw.url ?? ''), days })
+            : topPages(connection, { days, limit: typeof raw.limit === 'number' ? raw.limit : undefined }),
+        )
+        return result.ok ? ok(JSON.stringify(result.data)) : fail(result.error)
       }
       case 'update_frame': {
         const raw = block.input as Record<string, unknown>
