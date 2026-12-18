@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFile
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { viteBuild } from '../scripts/bench-canvas/builds.ts'
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
@@ -104,6 +105,26 @@ test('the optional hooks skip a clean checkout, reject leftover downloads and pr
     writeFileSync(join(addons, 'check.mjs'), 'process.exit(7)')
     expect(run('build').stdout).toContain('built the sample')
     expect(run('typecheck').status).toBe(7)
+  } finally {
+    temp.remove()
+  }
+})
+
+test('the canvas benchmark prepares a fresh reference checkout before Vite reads its imports', () => {
+  const temp = mkdtempDisposableSync(join(tmpdir(), 'doop-bench-ref-'))
+  try {
+    const root = temp.path
+    for (const dir of ['scripts', 'server', 'shared', 'src/integrations', 'node_modules/vite/bin'])
+      mkdirSync(join(root, dir), { recursive: true })
+    const vite = join(root, 'node_modules/vite/bin/vite.js')
+    // Old references have no registration script.
+    writeFileSync(vite, '')
+    viteBuild(root, join(root, 'dist'))
+
+    copyFileSync('scripts/register-addons.mjs', join(root, 'scripts/register-addons.mjs'))
+    writeFileSync(vite, "require('node:fs').accessSync('src/integrations/optionalIntegrations.tsx')")
+    viteBuild(root, join(root, 'dist'))
+    expect(readFileSync(join(root, 'server/optionalEnv.ts'), 'utf8')).toContain('optionalEnv = {}')
   } finally {
     temp.remove()
   }
