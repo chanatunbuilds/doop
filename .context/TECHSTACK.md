@@ -2214,13 +2214,12 @@
     Edge and the desktop apps run them (puppeteer's defaults put them in process), every host but the loopback
     unreachable, and a fresh browser context per run. Input is real input events at 60 Hz (ctrl+wheel to zoom,
     wheel to pan, a press-move-release drag, ⇧1, PgDn and PgUp).
-  - The canvases: `doop-site`, a copy of Kevin's doop.design canvas (95 frames on 6 pages, with animations;
-    `fixtures/doop-site/`, its images and fonts beside it), and `synthetic-60` and `synthetic-400`, landing pages,
-    cards and phone screens on one page (`synthetic.ts`, photos generated into the temp directory). The copy is
-    about 18 MB and is not committed (`fixtures/` is ignored): `node scripts/bench-canvas/capture.ts` with an
-    agent key (Settings → Agent keys) in `DOOP_AGENT_KEY` makes it, read only, and the bench runs without it on
-    the synthetic canvases until then. Recapture only between comparisons, since the canvas changes. The asset
-    server on port 4499 (`BENCH_ASSET_PORT`) serves both. The seed is built once through the working tree's
+  - The synthetic canvases include `synthetic-60`, `synthetic-400` and two views of a component library.
+    `components-icons` opens a frame with 84 icons. `components-page` opens a screen and edits its heading.
+    To add the optional `doop-site` fixture, set `DOOP_AGENT_KEY` and run
+    `node scripts/bench-canvas/capture.ts --canvas=<id> --base=<origin>` with a canvas you control.
+    Its files stay in the ignored `fixtures/` directory. Keep them unchanged during comparisons.
+    A local asset server uses port 4499 (`BENCH_ASSET_PORT`). The seed is built through the working tree's
     server, as a person would make the canvases, and rebuilt when the fixtures, generators or schema change.
   - A run: open the canvas on its first frame, drag a frame by its title and back, zoom out to 10%, pan, zoom in
     to 100%, pan, ⇧1, five seconds idle, then the next page and back on a canvas with pages. A probe in the
