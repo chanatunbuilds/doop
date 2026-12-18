@@ -57,15 +57,15 @@ export function FrameSurface({
 }: SurfaceProps) {
   const standalone = isCanvasElement(frame.html)
   const { homeRef, runtimeReady, syncCursor, bleed, shownHtml } = frameDocument
-  // A new shape has no previous pixels to preserve. Start it sharp so a delayed
-  // stage capture cannot take the next drawing gesture out of hit testing.
+  // Drop excess density before the first document if the camera zoomed out
+  // during startup. Zooming in after placement waits for the camera to settle.
   useLayoutEffect(() => {
     const iframe = iframeRef.current
-    if (!standalone || !FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY || !iframe || iframe.parentElement !== homeRef.current)
+    if (!runtimeReady || !FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY || !iframe || iframe.parentElement !== homeRef.current)
       return
     const density = layoutZoomFor(useCamera.getState().viewport.zoom, MAX_ZOOM)
-    if (density > 1) setFrameDensity(iframe, density)
-  }, [homeRef, iframeRef, standalone])
+    if (Number(iframe.style.zoom) > density) setFrameDensity(iframe, density)
+  }, [homeRef, iframeRef, runtimeReady])
 
   // The backing layer is only valid for this exact document and size.
   useLayoutEffect(() => {

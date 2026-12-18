@@ -175,6 +175,13 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.click('[aria-label="Frame"]')
     await drag([200, 200], [500, 500])
     await waitForFrames(1)
+    // Sharpening this frame later can take the next press away from the canvas.
+    expect(
+      await page.$eval('iframe[title="Frame"]', (el) => ({
+        density: getComputedStyle(el).zoom,
+        width: el.getBoundingClientRect().width,
+      })),
+    ).toEqual({ density: '2', width: 300 })
     await page.keyboard.press('f')
     await drag([650, 200], [950, 500])
     await waitForFrames(2)
