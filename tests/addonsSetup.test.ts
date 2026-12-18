@@ -4,6 +4,48 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync(
+    'git',
+    ['-c', 'user.name=Testing', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  ).trim()
+
+test('setup pairs an exact branch name and ignores a match on the last path segment', () => {
+  const temp = mkdtempDisposableSync(join(tmpdir(), 'doop-setup-'))
+  try {
+    const repo = join(temp.path, 'remote')
+    mkdirSync(repo)
+    git(repo, 'init', '-b', 'main')
+    git(repo, 'commit', '--allow-empty', '-m', 'Initial commit')
+    git(repo, 'branch', 'team/topic')
+    for (const [branch, expected] of [
+      ['topic', 'main'],
+      ['team/topic', 'team/topic'],
+    ] as const) {
+      const root = join(temp.path, branch)
+      mkdirSync(join(root, 'scripts'), { recursive: true })
+      for (const file of ['setup-addons.mjs', 'addons-git.mjs'])
+        copyFileSync(join('scripts', file), join(root, 'scripts', file))
+      writeFileSync(join(root, 'package.json'), '{}')
+      git(root, 'init', '-b', branch)
+      git(root, 'commit', '--allow-empty', '-m', 'Initial commit')
+      execFileSync(process.execPath, ['scripts/setup-addons.mjs'], {
+        cwd: root,
+        env: { ...process.env, DOOP_ADDONS: '', DOOP_ADDONS_REPO: repo },
+        stdio: 'pipe',
+      })
+      expect(git(join(root, 'addons'), 'branch', '--show-current')).toBe(expected)
+    }
+  } finally {
+    temp.remove()
+  }
+})
+
 test('teardown keeps detached commits until they have a local branch, even with --force', () => {
   const temp = mkdtempDisposableSync(join(tmpdir(), 'doop-addons-'))
   try {
@@ -13,16 +55,6 @@ test('teardown keeps detached commits until they have a local branch, even with 
     for (const dir of [shared, ...['scripts', 'server', 'shared', 'src/integrations'].map((name) => join(root, name))])
       mkdirSync(dir, { recursive: true })
     copyFileSync('scripts/register-addons.mjs', join(root, 'scripts/register-addons.mjs'))
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync(
-        'git',
-        ['-c', 'user.name=Testing', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args],
-        {
-          cwd,
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'pipe'],
-        },
-      ).trim()
     git(shared, 'init', '-b', 'main')
     git(shared, 'commit', '--allow-empty', '-m', 'Initial commit')
     git(shared, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
@@ -60,8 +92,12 @@ test('only the Linux test image includes local add-ons and it keeps the other de
   expect(defaults).toEqual(
     expect.arrayContaining(['addons', '**/.env*', '**/.git', '**/public/*-plugin', '**/public/optional']),
   )
-  expect(rules('Dockerfile.dockerignore')).toEqual(expect.arrayContaining(defaults))
-  expect(rules('tests/linux.Dockerfile.dockerignore').sort()).toEqual(
-    defaults.filter((rule) => rule !== 'addons').sort(),
-  )
+  expect(defaults.indexOf('!.env.example')).toBeGreaterThan(defaults.indexOf('**/.env*'))
+  const app = rules('Dockerfile.dockerignore')
+  expect(app).toEqual(expect.arrayContaining(defaults.filter((rule) => !rule.startsWith('!'))))
+  expect(app.some((rule) => rule.startsWith('!'))).toBe(false)
+  const linux = rules('tests/linux.Dockerfile.dockerignore')
+  for (const example of ['!.env.example', '!addons/.env.private.example'])
+    expect(linux.indexOf(example)).toBeGreaterThan(linux.indexOf('**/.env*'))
+  expect(linux.sort()).toEqual([...defaults.filter((rule) => rule !== 'addons'), '!addons/.env.private.example'].sort())
 })

@@ -52,7 +52,15 @@ function cloneInto(target, branch) {
 
 function cloneForMainCheckout() {
   const core = coreBranch()
-  const paired = core && core !== 'main' && git(['ls-remote', '--heads', repo, core], root).trim()
+
+  // ls-remote also accepts suffix matches, so compare the full ref it returned.
+  const ref = `refs/heads/${core}`
+  const paired =
+    core &&
+    core !== 'main' &&
+    git(['ls-remote', '--heads', '--', repo, ref], root)
+      .split(/\r?\n/)
+      .some((line) => line.endsWith(`\t${ref}`))
   cloneInto(dir, paired ? core : 'main')
 }
 

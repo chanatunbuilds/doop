@@ -8,6 +8,8 @@ addons
 **/.claude
 **/.git
 **/.env*
+# The environment tests read the tracked examples.
+!.env.example
 **/.npmrc
 **/.netrc
 **/.ssh

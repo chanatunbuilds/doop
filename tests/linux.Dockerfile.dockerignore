@@ -8,6 +8,9 @@
 **/.claude
 **/.git
 **/.env*
+# The environment tests read the tracked examples.
+!.env.example
+!addons/.env.private.example
 **/.npmrc
 **/.netrc
 **/.ssh
