@@ -179,3 +179,39 @@ export async function flushSignals(): Promise<void> {
   flushDeletedAgentWork()
   await flush().catch(() => {})
 }
+
+/** The same failure whatever it was about: the quoted text, ids and numbers
+ *  taken out, so "no frame with id a1" and "no frame with id b2" are one. */
+function failureShape(message: string): string {
+  return message
+    .replace(/"[^"]*"|'[^']*'|`[^`]*`/g, '"…"')
+    .replace(/\b[\w-]*\d[\w-]*\b/g, '#')
+    .slice(0, 200)
+}
+
+/** The tool failures of one agent run, sent as one signal per distinct
+ *  failure when the run ends. Error text can echo prompts and provider
+ *  responses, so use it only to group failures here. */
+export class ToolFailures {
+  private readonly seen = new Map<string, { tool: string; count: number }>()
+
+  add(tool: string, message: string): void {
+    const key = `${tool}:${failureShape(message)}`
+    const known = this.seen.get(key)
+    if (known) known.count += 1
+    else this.seen.set(key, { tool, count: 1 })
+  }
+
+  send(about: { canvasId: string; userId?: string }): void {
+    for (const failure of this.seen.values())
+      agentReport({
+        kind: 'tool_failure',
+        tool: failure.tool,
+        message: 'Resident tool failed',
+        ...(failure.count > 1 ? { value: failure.count } : {}),
+        canvasId: about.canvasId,
+        ...(about.userId ? { userId: about.userId } : {}),
+      })
+    this.seen.clear()
+  }
+}

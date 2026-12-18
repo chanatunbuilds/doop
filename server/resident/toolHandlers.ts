@@ -220,6 +220,7 @@ export async function runResidentTool(
           if (matches.length === 0) {
             /* the search worked and found nothing: the model reads it as an
                error and looks elsewhere, but it is not a failure to report */
+            runState.signals?.searchMisses.add(block.id)
             return fail(`query not found in frame HTML: ${query}`)
           }
           const perMatch = Math.max(1000, Math.floor(limit / matches.length))
@@ -716,6 +717,14 @@ export async function runResidentTool(
         /* "mark this ready for dev" is the whole job: a design edit after it would undo the sign-off */
         runState.arrangeWrites += 1
         return ok(`moved to ${result.status.name} for ${name}`)
+      }
+      case 'mark_correction': {
+        if (!runState.signals) return fail('Correction reporting is disabled')
+        const n = (block.input as { feedback?: unknown } | null)?.feedback
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > runState.signals.feedbackCount)
+          return fail('feedback must be the number of a feedback in the kickoff list')
+        runState.signals.corrections.add(n)
+        return ok('noted — carry on with the task')
       }
       case 'report_issue':
       case 'share_feedback': {

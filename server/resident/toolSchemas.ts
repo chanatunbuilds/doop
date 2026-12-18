@@ -1,3 +1,4 @@
+import { signalsEnabled } from '../glassray.ts'
 import { inspectInstances } from '../agentPropertyEdits.ts'
 import { MAX_DECISION_CHARS } from '../../shared/designDecisions.ts'
 import type Anthropic from '@anthropic-ai/sdk'
@@ -501,6 +502,20 @@ TOOLS.push({
   description: previewDescription,
   input_schema: jsonSchemaOf(SCREENSHOT_COMPONENT_PARAMETERS),
 })
+
+if (signalsEnabled())
+  TOOLS.push({
+    name: 'mark_correction',
+    description:
+      'Say that a piece of the human feedback in your kickoff is a correction: the person says the earlier work is wrong, misses something they had asked for, or is not what they wanted. Pass its number from the list. Do not call it for a request for something new or more ("now add a footer"), and call it before you start on the feedback.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        feedback: { type: 'number', description: 'The number of the feedback in the kickoff list, starting at 1' },
+      },
+      required: ['feedback'],
+    },
+  })
 
 export function toolsForRun(allowNoChange: boolean) {
   return TOOLS.filter((tool) => allowNoChange || tool.name !== 'finish_without_changes')

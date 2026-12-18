@@ -61,6 +61,30 @@ it('a sweep still gathering when the server stops is sent, not lost', async () =
   expect(sent).toHaveLength(1)
 })
 
+it('a tool that fails in a retry loop is one signal for the run', () => {
+  const failures = new glassray.ToolFailures()
+  for (const id of ['a1', 'b2', 'c3'])
+    failures.add('append_frame_html', `no frame with id ${id} accessible to this account`)
+  for (let n = 0; n < 4; n++) failures.add('edit_frame_html', 'old_str not found in the frame HTML.')
+  failures.add('edit_frame_html', 'old_str occurs 2 times - include more surrounding context')
+  expect(sent).toHaveLength(0)
+  failures.send({ canvasId: 'c1', userId: 'u1' })
+  expect(sent.map((s) => [s.tool, s.value])).toEqual([
+    ['append_frame_html', 3],
+    ['edit_frame_html', 4],
+    ['edit_frame_html', undefined],
+  ])
+  expect(sent[0]).toMatchObject({
+    source: 'agent',
+    kind: 'tool_failure',
+    work_item: { id: 'c1' },
+    refs: { user: 'u1' },
+  })
+  /* sent once: a second send has nothing left */
+  failures.send({ canvasId: 'c1' })
+  expect(sent).toHaveLength(3)
+})
+
 it('a reply sent twice carries the same id, so it is stored once', () => {
   for (let n = 0; n < 2; n++)
     glassray.userReaction('correction', {
