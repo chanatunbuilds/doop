@@ -33,6 +33,19 @@ function canvas(...frames: Frame[]): Canvas {
 
 afterEach(() => vi.restoreAllMocks())
 
+it('expires a queued report without waiting for the active scan or cancelling it', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const active = indexedPrototypeLinks(canvas(frame('A', button('A'))))
+  const deadline = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+  const next = canvas(frame('B', button('B')))
+  const queued = indexedPrototypeLinks(next)
+  deadline.abort()
+  await expect(Promise.race([active, queued])).rejects.toBeInstanceOf(PrototypeScanError)
+  await expect(active).resolves.toHaveLength(1)
+  await expect(indexedPrototypeLinks(next)).resolves.toEqual(prototypeLinks(next))
+})
+
 it('shares one worker scan across simultaneous reads and updates only changed documents', async () => {
   const run = vi.spyOn(Piscina.prototype, 'run')
   const a = frame('A', button('B'))

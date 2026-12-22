@@ -4,11 +4,11 @@ import type { Canvas } from '../shared/types.ts'
 import { chunksBySize } from './chunks.ts'
 import { env } from './env.ts'
 import { htmlKey } from './frameHtml.ts'
-import { frameThread, TURN_TIMEOUT_MS } from './frameThread.ts'
+import { framePool, TURN_TIMEOUT_MS } from './frameThread.ts'
 import type scan from './prototypeWorker.ts'
 import { documentSize, frameSnapshots, readBatchChars, type FrameDocument } from './frameSnapshot.ts'
 
-const run = frameThread<Parameters<typeof scan>[0], ReturnType<typeof scan>>(
+const pool = framePool<Parameters<typeof scan>[0], ReturnType<typeof scan>>(
   new URL('./prototypeWorker.ts', import.meta.url),
 )
 const indexBytes = 16 * 1024 * 1024
@@ -31,7 +31,7 @@ async function fill(canvasId: string, misses: Miss[], remaining: number) {
   const signal = AbortSignal.timeout(TURN_TIMEOUT_MS)
   for (const batch of chunksBySize(misses, (miss) => documentSize(miss.input), readBatchChars)) {
     // One outstanding batch per report lets other canvases take a turn.
-    const results = await run({ canvasId, frames: batch.map((miss) => miss.input), remaining }, { signal })
+    const results = await pool.run({ canvasId, frames: batch.map((miss) => miss.input), remaining }, { signal })
     if (!results) throw tooLarge()
     for (const [i, { entry }] of batch.entries()) {
       const encoded = results[i]!
