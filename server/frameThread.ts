@@ -6,8 +6,8 @@ export const WORKER_THRESHOLD = 32 * 1024
 
 /** Use the pool queue directly when a deadline also covers time in the
  * queue. Piscina can then remove a cancelled job before dispatch. */
-export function framePool<Input, Reply>(url: URL) {
-  const pool = new Piscina<Input, Reply>({ filename: url.href, minThreads: 0, maxThreads: 1, idleTimeout: 60_000 })
+export function framePool<Input, Reply>(url: URL, maxThreads = 1) {
+  const pool = new Piscina<Input, Reply>({ filename: url.href, minThreads: 0, maxThreads, idleTimeout: 60_000 })
   pool.on('error', (error) => console.error('[frames] worker failed', url.pathname, error))
   return pool
 }

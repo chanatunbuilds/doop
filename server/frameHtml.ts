@@ -66,7 +66,7 @@ export function residentSource(frame: WireFrame) {
 
 /** Capture these from the expanded view while it is available. The compact source
  * may have a different length or hide a marker inside a component. */
-export function htmlOverview(html: string) {
+function htmlOverview(html: string) {
   return { length: html.length, empty: html.trim().length === 0, syncMarker: syncMarkerIn(html) }
 }
 
@@ -107,12 +107,16 @@ export function setResidentSource(
   frame: Frame,
   source: SourceHtml,
   render: (entry: Resident) => string,
-  size: Resident['size'],
+  initial: string | number,
   digest?: string,
   defs?: readonly ComponentDef[],
 ) {
   forgetView(frame)
   const key = Symbol()
+  // A verified cold read already paid for the first expansion. Reuse it for
+  // the join that caused the load, within the usual bounded cache.
+  if (typeof initial === 'string') views.read(key, () => initial)
+  const size = typeof initial === 'string' ? htmlOverview(initial) : initial
   const entry: Resident = { source, key, size, digest, defs }
   const get = () =>
     views.read(key, () => {

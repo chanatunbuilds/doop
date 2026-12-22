@@ -30,8 +30,8 @@ page: [INDEX.md](INDEX.md).
   frame row by its write generation. An explicit `saveFrameNow` still compacts inline because its
   caller needs that row on disk before it can continue. Tests include `frameCompaction.test.ts`.
   `wakingHtml` writes references out where the store reads frame HTML
-  (`store.wakeHtml`: page loads, `renderableFrame`, the version preview and restore), one frame per
-  operation and per turn of the event loop, and brings instances stored written out up to their
+  (`server/pageFrameWorker.ts` for page loads, `store.wakeHtml` for `renderableFrame`, the version
+  preview and restore), one frame per operation, and brings instances stored written out up to their
   components' current revision; a reference it cannot render is kept as a visible placeholder
   (`data-doop-lost-use`) that the next save stores as the reference again, never dropped. So a change to
   a component's markup writes no frame: frames in memory are rendered again (`store.rerenderFrame`:
@@ -191,8 +191,11 @@ page: [INDEX.md](INDEX.md).
   sharing each frame's read; `store.load(canvasId)` is every page, for work on the whole canvas;
   `store.loadForFrames` is a frame write's: its page plus every component main (a write that carries a main
   asks whether it lives in another frame). What a read takes into memory is the frame rendered: stored
-  component references are written out, each frame in its own operation and turn of the event loop
-  (`store.wakeHtml`, Compact frame storage); a frame that cannot be rendered within its budget fails the load. `evictIdle` drops a page after `CANVAS_IDLE_MS` (10 min) unused,
+  component references are expanded and checked for lossless storage on two shared workers
+  (`server/pageFrameWorker.ts`). Each load submits one frame at a time. Plain documents stay on the
+  request thread. A concurrent write wins, and a change to the definitions leaves the frame for the
+  next load pass. Verified views seed the bounded expansion cache. Tests in `tests/lazyFrameHtml.test.ts`.
+  `evictIdle` drops a page after `CANVAS_IDLE_MS` (10 min) unused,
   never while a load is on its canvas, a `store.hold` keeps it (a hold names a scope: `'all'` for an agent run,
   a job or a whole-canvas route, else the pages and frames a write or a drawing reads, `framesScope` /
   `pageScope`; releasing it counts only those pages as used), an MCP agent's presence or a stream is on the
