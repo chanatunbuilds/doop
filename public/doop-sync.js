@@ -158,19 +158,42 @@
      that works for every viewer. Cached across captures; a null means
      skipped/failed so we don't retry every capture. */
   var assetCache = {}
+  var FONT_FILE = /\.(woff2?|ttf|otf|eot)([?#]|$)/i
+
+  /* A font request can land on a login page with HTTP 200. Hosts also
+     serve real fonts as octet-stream, so check the file signature. */
+  function isAsset(abs, header, size) {
+    if (!FONT_FILE.test(abs)) {
+      var text = new window.TextDecoder().decode(header)
+      return !/^\s*<(?:!doctype\s+html|html|head|body|form)\b/i.test(text)
+    }
+    if (header.byteLength < 12) return false
+    var view = new DataView(header)
+    var magic = String.fromCharCode.apply(null, new Uint8Array(header, 0, 4))
+    if (/^(wOF2|wOFF|OTTO|true|ttcf|typ1)$/.test(magic) || view.getUint32(0) === 0x00010000) return true
+    /* EOT puts its magic after the length and other header fields. */
+    return view.byteLength >= 36 && view.getUint32(0, true) === size && view.getUint16(34, true) === 0x504c
+  }
 
   function toDataUri(abs, budget) {
     if (assetCache[abs] !== undefined) return Promise.resolve(assetCache[abs])
     return fetch(abs)
       .then(function (r) {
         if (!r.ok) throw new Error('' + r.status)
+        if (/^(text\/html|application\/xhtml\+xml)\b/i.test(r.headers.get('Content-Type'))) throw new Error('HTML')
         return r.blob()
       })
       .then(function (blob) {
-        if (blob.size > MAX_ASSET_BYTES || blob.size > budget.left) {
-          assetCache[abs] = null
-          return null
-        }
+        if (!blob.size || blob.size > MAX_ASSET_BYTES || blob.size > budget.left) throw new Error('asset size')
+        return blob
+          .slice(0, 256)
+          .arrayBuffer()
+          .then(function (header) {
+            if (!isAsset(abs, header, blob.size)) throw new Error('invalid asset')
+            return blob
+          })
+      })
+      .then(function (blob) {
         return new Promise(function (resolve, reject) {
           var fr = new FileReader()
           fr.onload = function () {
@@ -199,7 +222,7 @@
     FONT_URL.lastIndex = 0
     while ((m = FONT_URL.exec(css))) {
       var u = m[2]
-      if (u.startsWith('data:') || !/\.(woff2?|ttf|otf|eot)([?#]|$)/i.test(u)) continue
+      if (u.startsWith('data:') || !FONT_FILE.test(u)) continue
       var abs = absUrl(u)
       if (abs && isSameOrigin(abs) && assetCache[abs] === undefined) jobs.push(toDataUri(abs, budget))
     }
