@@ -86,6 +86,14 @@ describe('newInlineData', () => {
   it('lets a write carry over what the frame already holds', () => {
     expect(newInlineData(faceCss, doc(faceCss))).toEqual([])
     expect(newInlineData(faceCss + `<img src="${PNG}">`, doc(faceCss))).toHaveLength(1)
+    expect(newInlineData(faceCss.repeat(3), doc(faceCss))).toHaveLength(2)
+  })
+
+  it('counts wrapped data and parameters with whitespace or quoted values', () => {
+    const html = `<img src='DATA:image/png; charset="utf-8"; BASE64,AAAA
+      BBBB'>`
+    expect(newInlineData(html)).toMatchObject([{ mime: 'image/png' }])
+    expect(newInlineData(html.replace('BBBB', 'CCCC'), html)).toHaveLength(1)
   })
 })
 
@@ -125,6 +133,7 @@ describe('base64 that is not a data: URI', () => {
   it('lets a block the frame already holds be carried over, and refuses one more', () => {
     const held = loader(packed(8000))
     expect(newInlineData(held, doc(held))).toEqual([])
+    expect(newInlineData(held.repeat(2), doc(held))).toEqual([{ mime: 'embedded/base64', bytes: 6000 }])
     const more = `H4sI${'Zz9+/0xQ'.repeat(1000)}`
     expect(newInlineData(held + loader(more), doc(held))).toEqual([{ mime: 'embedded/base64', bytes: 6003 }])
   })
