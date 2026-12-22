@@ -82,7 +82,23 @@ export function loadedHtmlLength(frame: Frame) {
   return typeof size === 'number' ? size : (size?.length ?? frame.html.length)
 }
 
-function forgetView(frame: Frame) {
+// A plain frame has no resident descriptor. Issue an opaque key lazily so
+// derived indexes need not retain the frame, its document or its components.
+const versions = new WeakMap<Frame, { html: string; key: symbol }>()
+
+export function htmlKey(frame: Frame): symbol {
+  const compact = resident(frame)
+  if (compact) return compact.key
+  const html = frame.html
+  const version = versions.get(frame)
+  if (version?.html === html) return version.key
+  const key = Symbol()
+  versions.set(frame, { html, key })
+  return key
+}
+
+export function forgetView(frame: Frame) {
+  versions.delete(frame)
   const current = resident(frame)
   if (current) views.delete(current.key)
 }

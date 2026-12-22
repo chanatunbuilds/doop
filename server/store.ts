@@ -43,7 +43,15 @@ import {
   pageMoveZ,
   placeNewFrame,
 } from '../shared/frameFields.ts'
-import { loadedHtmlLength, htmlLoaded, setHtml, setHtmlMissHandler, unloadHtml, withHtml } from './frameHtml.ts'
+import {
+  forgetView,
+  loadedHtmlLength,
+  htmlLoaded,
+  setHtml,
+  setHtmlMissHandler,
+  unloadHtml,
+  withHtml,
+} from './frameHtml.ts'
 import { afterCommit, inTransaction, recordUndo, requireBoundary } from './journal.ts'
 import { accessWrite } from './accessReads.ts'
 import { appliedRevision, noteAppliedBaseline, requireFeeder } from './actorWriters.ts'
@@ -138,6 +146,7 @@ function frameState(frame: Frame) {
 function restoreFrame(frame: Frame, state: ReturnType<typeof frameState>) {
   for (const key of Object.keys(frame)) if (key !== 'html' && !(key in state.fields)) delete (frame as never)[key]
   Object.assign(frame, state.fields)
+  forgetView(frame)
   if (state.html) Object.defineProperty(frame, 'html', state.html)
   else unloadHtml(frame)
 }
@@ -2352,6 +2361,7 @@ class Store {
     /* a frame moved to another page lands in front there, as Figma does */
     if (patch.pageId !== undefined && patch.pageId !== frame.pageId && patch.z === undefined)
       patch = { ...patch, z: pageMoveZ(pageFrames(c, patch.pageId), frame.z) }
+    if (patch.html !== undefined) forgetView(frame)
     Object.assign(frame, patch)
     if (patch.z !== undefined) c.frames.sort(byStack)
     // All writers (including streams, sync and restores) invalidate sign-off.
@@ -2407,13 +2417,14 @@ class Store {
     const before = { html: Object.getOwnPropertyDescriptor(frame, 'html')!, rendered: frame.rendered }
     const stamp = frame.updatedAt
     const mark = Math.max(Date.now(), (frame.rendered ?? 0) + 1)
-    if (typeof html === 'string') frame.html = html
+    if (typeof html === 'string') setHtml(frame, html)
     else html(frame)
     frame.rendered = mark
     recordUndo(() => {
       /* written or rendered again since, dropped from memory, or gone: that state stands */
       if (this.getFrame(frame.id) !== frame || !htmlLoaded(frame)) return
       if (frame.updatedAt !== stamp || frame.rendered !== mark) return
+      forgetView(frame)
       Object.defineProperty(frame, 'html', before.html)
       if (before.rendered === undefined) delete frame.rendered
       else frame.rendered = before.rendered
