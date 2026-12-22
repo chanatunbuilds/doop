@@ -160,13 +160,31 @@
   var assetCache = {}
   var FONT_FILE = /\.(woff2?|ttf|otf|eot)([?#]|$)/i
 
-  /* A font request can land on a login page with HTTP 200. Hosts also
-     serve real fonts as octet-stream, so check the file signature. */
-  function isAsset(abs, header, size) {
-    if (!FONT_FILE.test(abs)) {
-      var text = new window.TextDecoder().decode(header)
-      return !/^\s*<(?:!doctype\s+html|html|head|body|form)\b/i.test(text)
+  /* A 200 response with an image MIME type can still be a login page.
+     Match the signatures in server/assets.ts before sending any bytes. */
+  function isImage(header, size) {
+    var bytes = String.fromCharCode.apply(null, new Uint8Array(header))
+    if (bytes.startsWith('\x89PNG') || bytes.startsWith('\xff\xd8\xff') || bytes.startsWith('GIF8')) return true
+    if (bytes.startsWith('RIFF') && bytes.slice(8, 12) === 'WEBP') return true
+    if (size >= 16 && bytes.slice(4, 8) === 'ftyp') {
+      /* AVIF can be the major brand or a compatible brand after the minor version. */
+      var end = new DataView(header).getUint32(0)
+      if (end < 16 || end > size || end % 4 !== 0) return false
+      for (var i = 8; i < Math.min(end, bytes.length); i += 4) {
+        if (i !== 12 && bytes.slice(i, i + 4) === 'avif') return true
+      }
+      return false
     }
+    var text = new window.TextDecoder().decode(header).trimStart()
+    if (text.startsWith('<?xml')) {
+      text = text.replace(/<!--[\s\S]*?-->/g, '').replace(/^<\?xml\b[^>]*>\s*(?:<!DOCTYPE\s+svg\b[^>]*>\s*)?/, '')
+    }
+    return /^<svg[\s/>]/.test(text)
+  }
+
+  /* Hosts also serve real fonts as octet-stream, so check the file signature. */
+  function isAsset(abs, header, size) {
+    if (!FONT_FILE.test(abs)) return isImage(header, size)
     if (header.byteLength < 12) return false
     var view = new DataView(header)
     var magic = String.fromCharCode.apply(null, new Uint8Array(header, 0, 4))
@@ -186,7 +204,7 @@
       .then(function (blob) {
         if (!blob.size || blob.size > MAX_ASSET_BYTES || blob.size > budget.left) throw new Error('asset size')
         return blob
-          .slice(0, 256)
+          .slice(0, 1500)
           .arrayBuffer()
           .then(function (header) {
             if (!isAsset(abs, header, blob.size)) throw new Error('invalid asset')
