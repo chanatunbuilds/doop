@@ -450,11 +450,16 @@ function textAfter(html: string, from: number): string {
     .slice(0, 40)
 }
 
+/* attribute names are case-blind in HTML */
+const INTERACTION_ATTR = new RegExp(`${DOOP_ATTR.on}|${DOOP_ATTR.interactions}|${DOOP_ATTR.action}`, 'i')
+
 /** Every element in the HTML that carries interactions. Script and style
  *  bodies are skipped, in any letter case (HTML tag names are, and the `i`
  *  flag makes the `\1` close tag match case-blind too); elements a script
  *  creates at runtime are not seen. */
 export function scanInteractions(html: string): ScannedInteractive[] {
+  /* most frames have none: their markup is not read tag by tag to find that out */
+  if (!INTERACTION_ATTR.test(html)) return []
   const out: ScannedInteractive[] = []
   const tagRe = /<!--[\s\S]*?-->|<(script|style)(?=[\s/>])[\s\S]*?<\/\1\s*>|<([a-z][\w:-]*)/gi
   let m: RegExpExecArray | null
