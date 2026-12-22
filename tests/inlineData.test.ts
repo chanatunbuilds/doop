@@ -685,6 +685,28 @@ describe('over MCP', () => {
     expect(result.text).not.toContain('base64 data: URI')
   })
 
+  it('checks the edited template once when find and replace both name a legacy image', async () => {
+    const def = (await import('../server/componentActions.ts')).createComponentFromHtml(
+      canvasId,
+      { name: 'Badge', html: `<div><img src="${PNG}"></div>` },
+      actions.resolveActor({ name: 'Editor', kind: 'user' }),
+    ).component
+    const update = (replace: string, css?: string) =>
+      call('update_component', { canvas_id: canvasId, component: def.name, find: `src="${PNG}"`, replace, css })
+    const keep = await update(`src="${PNG}" alt="Badge"`)
+    expect(keep.isError, keep.text).toBe(false)
+    const current = () => store.getComponents(canvasId).find((component) => component.id === def.id)!.template
+    expect(current()).toContain('alt="Badge"')
+    const edited = current()
+    const duplicate = await update(`src="${PNG}" data-copy="${PNG}"`)
+    expect(duplicate.isError).toBe(true)
+    expect(duplicate.text).toContain('base64')
+    const extra = await update(`src="${PNG}"`, '.badge{background:url(data:image/png;base64,AAAA)}')
+    expect(extra.isError).toBe(true)
+    expect(extra.text).toContain('base64')
+    expect(current()).toBe(edited)
+  })
+
   it('refuses a component that inlines a picture', async () => {
     const result = await call('create_component', {
       canvas_id: canvasId,

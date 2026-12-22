@@ -71,6 +71,18 @@ it('stores a multi-megabyte document as the original CSS and markup with reusabl
   expect(current.frames.find((frame) => frame.id === saved.id)?.html).toBe(updated.html)
 })
 
+it('extracts every byte of wrapped CSS images inside HTML-encoded quotes', async () => {
+  const wrapped = image.replace('iVBORw0K', 'iVBORw0K ').replace('CAQAA', 'CAQAA\n  ')
+  const quotes = ['&quot;', '&apos;', '&#34;', '&#39;', '&#x22;', '&#x27;']
+  const html = quotes.map((q) => `<div style="background:url(${q}${wrapped}${q})"></div>`).join('')
+  const response = await owner.post(frames(), { html })
+  expect(response.status).toBe(200)
+  const saved: Frame = await response.json()
+  const url = saved.html.match(/https?:\/\/[^\s"'()&]+\/a\/[\w-]+\.png/)![0]
+  expect(Buffer.from(await (await fetch(url)).arrayBuffer()).equals(png)).toBe(true)
+  expect(saved.html).toBe(html.replaceAll(wrapped, url))
+})
+
 it('refuses unsupported files and bare blocks without committing the rest of a create or save', async () => {
   const html = '<p>Still here</p>'
   const frame: Frame = await (await owner.post(frames(), { name: 'Original', html })).json()

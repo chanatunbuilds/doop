@@ -56,7 +56,14 @@ export function inlineDataRefusal(
   return describeInlineData(newInlineData(submitted, existing), surface)
 }
 
-/** Every string a call submits (markup, css, find/replace, prop values), for the base64 check. */
+/** nextHtml checks the template after applying the replacement. Counting
+ * either fragment here would mistake search text or a partial URI for an upload. */
+export function componentUpdateFields(input: { find?: unknown; replace?: unknown }) {
+  const { find: _find, replace: _replace, ...fields } = input
+  return fields
+}
+
+/** Every string a call submits (markup, CSS, prop values), for the base64 check. */
 export function submittedText(value: unknown): string {
   if (typeof value === 'string') return value
   if (Array.isArray(value)) return value.map(submittedText).join('\n')

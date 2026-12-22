@@ -58,6 +58,7 @@ import { newInlineData, type Existing, type Surface } from '../shared/inlineData
 import { chunkInlineData } from '../shared/streamCommands.ts'
 import {
   componentMarkup,
+  componentUpdateFields,
   describeInlineData,
   heldForms,
   inlineDataRefusal,
@@ -900,7 +901,7 @@ function checkComponentFiles(canvasId: string, command: CanvasWrite) {
     case 'create-components':
       return check(command.entries)
     case 'update-component':
-      return check(command.input, () => componentMarkup(canvasId, command.component))
+      return check(componentUpdateFields(command.input), () => componentMarkup(canvasId, command.component))
     case 'insert-instance':
       return check(command.input.props, () => componentMarkup(canvasId, undefined, command.input.frameId))
     case 'change-instances':

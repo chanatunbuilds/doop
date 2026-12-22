@@ -36,7 +36,7 @@ import * as actions from './actions.ts'
 import { componentReuseNotes, componentSystemNotes, frameReuseNotes } from './reuseNotes.ts'
 import { store } from './store.ts'
 import type { Surface } from '../shared/inlineData.ts'
-import { componentMarkup, inlineDataRefusal, submittedText } from './inlineData.ts'
+import { componentMarkup, componentUpdateFields, inlineDataRefusal, submittedText } from './inlineData.ts'
 import { optional, WorkBudgetError } from './workBudget.ts'
 import { transaction } from './journal.ts'
 import { WriteRefusedError } from './writeRefusal.ts'
@@ -845,7 +845,7 @@ export async function runComponentTool(
   const tool = COMPONENT_TOOLS.find((candidate) => candidate.name === name)
   if (!tool) return { ok: false, error: `unknown tool ${name}` }
   const inline = inlineDataRefusal(
-    submittedText(input),
+    submittedText(name === 'update_component' ? componentUpdateFields(input) : input),
     () => componentMarkup(context.canvas.id, input.component, input.frame_id),
     context.surface,
   )

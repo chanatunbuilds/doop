@@ -18,6 +18,8 @@
  * span cut out of it, two blocks joined): what counts is how much of it the frame did not hold.
  */
 
+import { decodeQuotes } from './fonts.ts'
+
 /** Where an agent's write came from: the wording of a refusal, and what counts as already in
  *  the frame (`heldText` in shared/frameCommands.ts), depend on it. */
 export type Surface = 'mcp' | 'resident'
@@ -39,7 +41,11 @@ export const EMBEDDED_MIN_LENGTH = 4096
 
 const DATA_URI =
   /data:\s*([a-z0-9.+_-]+\/[a-z0-9.+_-]+)?(?:;\s*[a-z0-9_-]+(?:=(?:"[^"]*"|'[^']*'|[^;,"'()\s]*))?)*;\s*base64\s*,([a-z0-9+/=_-]*)/gi
-const DESCRIPTOR = /\s+(?:\d+w|(?:\d+\.)?\d+x)\s*(?=,|["'])/iy
+const DESCRIPTOR = /\s+(?:\d+w|(?:\d+\.)?\d+x)\s*(?=,|["'&])/iy
+
+// Inline styles can spell a quote as &quot;, &apos; or a numeric entity.
+// Decode only the delimiters so offsets still index the original HTML.
+const QUOTE_LENGTH = 6
 
 /** Share the exact URI boundaries between refusal and extraction. Quoted
  * CSS and HTML values can contain wrapped base64. An unquoted src ends at
@@ -50,13 +56,16 @@ function* dataUris(text: string) {
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
     const start = match.index
     const payloadStart = pattern.lastIndex - match[2]!.length
-    const quote = text[start - 1]
     DESCRIPTOR.lastIndex = pattern.lastIndex
-    if (quote && /["'`]/.test(quote) && /\s/.test(text[pattern.lastIndex] ?? '') && !DESCRIPTOR.test(text)) {
-      const wrapped = /[a-z0-9+/=_\t\n\f\r -]*/iy
-      wrapped.lastIndex = pattern.lastIndex
-      wrapped.test(text)
-      if (text[wrapped.lastIndex] === quote) pattern.lastIndex = wrapped.lastIndex
+    if (/\s/.test(text[pattern.lastIndex] ?? '') && !DESCRIPTOR.test(text)) {
+      const quote = decodeQuotes(text.slice(Math.max(0, start - QUOTE_LENGTH), start)).at(-1)
+      if (quote && /["'`]/.test(quote)) {
+        const wrapped = /[a-z0-9+/=_\t\n\f\r -]*/iy
+        wrapped.lastIndex = pattern.lastIndex
+        wrapped.test(text)
+        const close = decodeQuotes(text.slice(wrapped.lastIndex, wrapped.lastIndex + QUOTE_LENGTH))
+        if (close.startsWith(quote)) pattern.lastIndex = wrapped.lastIndex
+      }
     }
     const end = pattern.lastIndex
     yield {
