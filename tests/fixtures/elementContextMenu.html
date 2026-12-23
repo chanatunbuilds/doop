@@ -44,6 +44,7 @@
           useStore.getState().pickElements('f', selectors)
         },
         picked: () => useStore.getState().selectedElements,
+        flyTo: () => useStore.getState().flyTo,
         selectedIds: () => useStore.getState().selectedIds,
         openPanel: () => useStore.getState().setElementPanelOpen(true),
         panelOpen: () => useStore.getState().elementPanelOpen,

@@ -5,8 +5,25 @@ import type { FrameRequests } from '../../frame-runtime/protocol'
 import { askFrameWindow } from '../../lib/frameBridge'
 import { t as translate } from '../../lib/i18n'
 import { isLayerLocked, standaloneSelector } from '../../lib/layerEdits'
+import { useCamera } from '../../lib/camera'
 import { pickedSelectors, useStore } from '../../lib/store'
 import { frameCommentHit, locate, pickedHere, type ProbeHit } from './frameProbe'
+
+/* what a composer needs on screen to be seen: its own size, clear of the top bar and side panels */
+const COMPOSER_VIEW = { left: 260, top: 60, right: 320 + 240, bottom: 200 }
+
+/** Glide the camera to a composer's world point unless it would already be in view. */
+function showComposerSpot(x: number, y: number) {
+  const { viewport } = useCamera.getState()
+  const left = x * viewport.zoom + viewport.x
+  const top = y * viewport.zoom + viewport.y
+  const inView =
+    left >= COMPOSER_VIEW.left &&
+    top >= COMPOSER_VIEW.top &&
+    left <= window.innerWidth - COMPOSER_VIEW.right &&
+    top <= window.innerHeight - COMPOSER_VIEW.bottom
+  if (!inView) useStore.getState().requestFlyToPoint(x, y)
+}
 
 /* what a surface click's probe is for; see `probeIntent` */
 type ProbeIntent = 'pick' | 'comment' | 'toggle'
@@ -209,8 +226,11 @@ export function useFrameSelection({
   useEffect(() => {
     if (!commentSel || (wantedSel === commentSel && probeSel !== commentSel)) return
     useStore.setState({ commentRequest: null })
-    if (wantedSel === commentSel) setComposing(true)
-  }, [commentSel, wantedSel, probeSel, setComposing])
+    if (wantedSel !== commentSel) return
+    /* a Layers pick may name an element far out of view, where the composer would open unseen */
+    if (probe) showComposerSpot(frame.x + probe.rect.x, frame.y + probe.rect.y)
+    setComposing(true)
+  }, [commentSel, wantedSel, probeSel, probe, frame.x, frame.y, setComposing])
   /* Returning to a frame-only link (or closing the element panel) also
      removes the previous element's outline. */
   useLayoutEffect(() => {

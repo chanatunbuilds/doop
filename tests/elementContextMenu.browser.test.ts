@@ -15,6 +15,7 @@ declare global {
       selection: () => { frameId: string; selector: string } | null
       updateHtml: (html: string) => void
       selectMany: (ids: string[]) => void
+      flyTo: () => { point?: { x: number; y: number } } | null
       pick: (selectors: string[]) => void
       picked: () => string[]
       selectedIds: () => string[]
@@ -421,6 +422,20 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     await page.keyboard.up('Control')
     await expect.poll(() => posted.length).toBe(1)
     expect(JSON.parse(posted[0]!)).toMatchObject({ selector: '#text', text: 'Tighten this' })
+  })
+
+  it.each([
+    ['in view', 300, false],
+    ['out of view', 5000, true],
+  ])('brings the camera to a commented element only when it is %s', async (_, x, flies) => {
+    await page.evaluate((frame) => window.contextMenuHarness.seed([frame]), { ...saved, x, y: 100 })
+    await page.click('[role="treeitem"][data-row-key="f"]')
+    await page.click('[data-row-key="f|#text"]', { button: 'right' })
+    await choose('Comment')
+    await page.waitForSelector('textarea[placeholder="Leave a comment on this element…"]')
+    const flight = await page.evaluate(() => window.contextMenuHarness.flyTo())
+    expect(!!flight).toBe(flies)
+    if (flies) expect(flight!.point!.x).toBeGreaterThanOrEqual(x)
   })
 
   it('offers no Layers row menu with view access', async () => {

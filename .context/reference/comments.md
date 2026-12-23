@@ -51,7 +51,8 @@ page: [INDEX.md](INDEX.md).
 - Comment on an element from its menu (`ElementContextMenu`): a Layers row's right-click (also on a comment link,
   whose rows otherwise have no menu) and an editor's canvas right-click offer "Comment". It picks the element and
   sets `commentRequest`; `useFrameSelection` opens the composer once the frame has found it. A hidden element's item
-  is disabled. Test: `elementContextMenu.browser.test.ts`.
+  is disabled. The camera glides to an element that is out of view, so the composer is seen.
+  Test: `elementContextMenu.browser.test.ts`.
 - Agents answer in the thread (`server/resident/comments.ts`): a resident run about `@mentioned` comments
   posts its closing summary as the agent's reply in each thread (one message per thread) before
   resolving it, and a failed run posts the reason and marks the comment failed for a retry
