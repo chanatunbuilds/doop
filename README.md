@@ -119,7 +119,7 @@ BETTER_AUTH_SECRET=$(openssl rand -hex 32) docker compose up -d   # app + Postgr
 ```
 
 Postgres data and uploaded assets (images, fonts) persist in named volumes. If you are upgrading
-an install that predates the assets volume, copy `/app/data` out of the running container first —
+an install that predates the assets volume, stop the app and copy `/app/data` out of its container first —
 see the note at the bottom of `docker-compose.yml`.
 
 Production build without Docker: `bun run build && bun run start` (single server on :4400 serving

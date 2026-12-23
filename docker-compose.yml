@@ -53,6 +53,7 @@ volumes:
 # Upgrading an existing install: copy any files out of the old container's
 # /app/data BEFORE recreating it — the new named volume starts empty and
 # recovers nothing on its own:
-#   docker compose cp doop:/app/data ./doop-data-backup   # while the old container still exists
+#   docker compose stop doop                              # so nothing is uploaded after the copy
+#   docker compose cp doop:/app/data ./doop-data-backup   # before the old container is removed
 #   docker compose up -d --force-recreate doop
 #   docker compose cp ./doop-data-backup/. doop:/app/data
