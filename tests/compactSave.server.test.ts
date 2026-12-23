@@ -63,11 +63,32 @@ it('saves what an edit changes, and is answered with what the server made of it'
   expect(now.html).toMatch(/<p>after<\/p>.*>Row 6<.*>Row seven<.*>Row 8</s)
 }, 60_000)
 
+it('asks for the whole document once a component it shows renders something else just as long', async () => {
+  const held = (await read())!
+  const edit = { find: 'class="tag"', replace: 'class="tug"' }
+  expect((await owner.patch(`/api/canvases/${canvasId}/components/${componentId}`, edit)).status).toBe(200)
+  /* until the frame is rendered from it, and can be saved compactly again */
+  await expect.poll(async () => (await read())?.view.includes('class="tag"'), { timeout: 15_000 }).toBe(false)
+  const before = await stored()
+  expect(before.html).toHaveLength(held.view.length)
+
+  const html = held.view.replace('after', 'since')
+  const refused = await patch(compactSave(held, html)!)
+  expect(refused.status).toBe(422)
+  expect(await refused.json()).toEqual({ error: SEND_WHOLE })
+  expect((await stored()).html).toBe(before.html)
+
+  /* sent whole, what the browser is answered with is what is stored */
+  const saved = (await (await patch({ html })).json()) as Frame
+  expect(saved.html).toBe(before.html.replace('after', 'since'))
+  expect((await stored()).html).toBe(saved.html)
+}, 60_000)
+
 it('asks for the whole document once a component it shows is gone, and writes nothing', async () => {
   const held = (await read())!
   const before = await stored()
   expect((await owner.delete(`/api/canvases/${canvasId}/components/${componentId}`)).status).toBe(200)
-  const html = held.view.replace('after', 'later')
+  const html = held.view.replace('since', 'later')
   const refused = await patch(compactSave(held, html)!)
   expect(refused.status).toBe(422)
   expect(await refused.json()).toEqual({ error: SEND_WHOLE })

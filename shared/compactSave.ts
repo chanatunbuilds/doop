@@ -5,27 +5,43 @@ import { mixedDocument, writtenOut, type MappedText, type ReferenceSpan } from '
  * A browser's save of a frame it was sent as its source with the places of its references
  * (`GET …/frame-views`): the document goes up with every instance the edit left alone as its
  * reference, and what the server made of it comes back as one replacement. The server writes
- * the references out again first, so the save is of the very document the browser holds. One it
- * cannot write out in full (the frame, or a component it shows, is another by now) it refuses
- * with `SEND_WHOLE`, before anything is written, and the browser sends the document itself.
+ * the references out again first, so the save is of the very document the browser holds. Where
+ * that comes to another document (the frame, or a component it shows, is another by now) it
+ * refuses with `SEND_WHOLE`, before anything is written, and the browser sends the document itself.
  */
 export interface CompactSave {
   html: string
-  /** the length of the document it stands for */
-  compact: { length: number }
+  /** what tells the document it stands for from any other */
+  compact: { length: number; checksum: number }
 }
 
 export const SEND_WHOLE = 'send_whole'
 
 export function compactSave(held: MappedText, html: string): CompactSave | undefined {
   const mixed = mixedDocument(held, html)
-  return mixed?.kept.length ? { html: mixed.html, compact: { length: html.length } } : undefined
+  return mixed?.kept.length
+    ? { html: mixed.html, compact: { length: html.length, checksum: checksum(html) } }
+    : undefined
 }
 
-/** The document a compact save stands for, or undefined when `map` does not tell. */
+/** The document a compact save stands for, or undefined when `map` does not tell. Its length
+ *  alone would not say: a component can come to render something else just as long. */
 export function savedDocument(map: MappedText, { html, compact }: CompactSave): string | undefined {
   const document = writtenOut(map, html)
-  return document.length === compact.length ? document : undefined
+  return document.length === compact.length && checksum(document) === compact.checksum ? document : undefined
+}
+
+/** 53 bits of a text, to tell it from another by accident only: nothing is kept safe by it. Both
+ *  sides work it out while someone waits, about a millisecond for a million characters. */
+function checksum(text: string): number {
+  let low = 0xdeadbeef
+  let high = 0x41c6ce57
+  for (let at = 0; at < text.length; at++) {
+    const unit = text.charCodeAt(at)
+    low = Math.imul(low ^ unit, 2654435761)
+    high = Math.imul(high ^ unit, 1597334677)
+  }
+  return (high >>> 11) * 2 ** 32 + (low >>> 0)
 }
 
 /** The one replacement that makes a document another. */

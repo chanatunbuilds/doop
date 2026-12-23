@@ -62,7 +62,8 @@ export function frameMap<Def>(
   defs: readonly Def[],
   exact: boolean,
 ): FrameMap<Def> | undefined {
-  if (!spans.length || source.includes(DOOP_ATTR.instance) || source.includes(DOOP_ATTR.lostUse)) return undefined
+  if (!spans.length || indexOfAscii(source, DOOP_ATTR.instance) !== -1 || source.includes(DOOP_ATTR.lostUse))
+    return undefined
   if (view.includes(DOOP_ATTR.lostUse) || indexOfAscii(view, `<${USE_TAG}`) !== -1) return undefined
   if (!spans.every((span) => source.startsWith(CLOSE, span.end - CLOSE.length))) return undefined
   return mapOf(source, view, spans, defs, exact)

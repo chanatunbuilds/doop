@@ -11,7 +11,18 @@ import { prepareFramePatch } from '../shared/framePatch.ts'
 import { prepareFrameDocument } from '../shared/framePipeline.ts'
 import { restingHtml } from '../shared/frameRest.ts'
 import { wakingHtml } from '../shared/frameWake.ts'
-import { BREAKS, DOCUMENTS, EDITS, define, defs, insertAt, numbers, positions, store } from './editedFrames.ts'
+import {
+  BREAKS,
+  DOCUMENTS,
+  EDITS,
+  define,
+  defs,
+  insertAt,
+  numbers,
+  positions,
+  prepared,
+  store,
+} from './editedFrames.ts'
 
 /* A write prepared from what it changes has to answer what preparing all of it does. */
 
@@ -85,6 +96,15 @@ function expectSame(incoming: string, map: FrameMap, where: string, spelled = tr
   return { next: expected, answered: true }
 }
 
+/* the ways HTML has of writing one attribute */
+const SPELLINGS: [string, (name: string, value: string) => string][] = [
+  ['with double quotes', (name, value) => `${name}="${value}"`],
+  ['with single quotes', (name, value) => `${name}='${value}'`],
+  ['with no quotes', (name, value) => `${name}=${value}`],
+  ['with spaces', (name, value) => `${name} = "${value}"`],
+  ['in capitals', (name, value) => `${name.toUpperCase()}="${value}"`],
+]
+
 describe.each(Object.entries(documents))('a write of a frame of %s', (_name, source) => {
   const { html: view } = whole(source)
 
@@ -151,5 +171,36 @@ describe.each(Object.entries(documents))('a write of a frame of %s', (_name, sou
     const map = restingMap(view, defs).map!
     for (const at of positions(view, /(?<=>)/g).filter((_at, n) => n % 5 === 0))
       expectSame(insertAt(view, at, text), map, `at ${at}`, false)
+  })
+
+  it.each(SPELLINGS)('leaves a main written %s to the whole pass', (_how, spelled) => {
+    const map = restingMap(view, defs).map!
+    const main = `<div ${spelled('data-doop-component', 'cbutton001')}>New main</div>`
+    const incoming = view.replace('</body>', `${main}</body>`)
+    expect(mixedDocument(map, incoming)?.kept.length).toBeGreaterThan(0)
+    expect(patched(incoming, map)).toBeUndefined()
+    /* which registers it: the definition is another from here on */
+    const before = [...defs]
+    try {
+      expect(whole(incoming, view).changed.map((def) => def.id)).toEqual(['cbutton001'])
+    } finally {
+      defs.splice(0, defs.length, ...before)
+    }
+  })
+
+  it.each(SPELLINGS)('reads an instance and a reference written %s as the whole pass does', (_how, spelled) => {
+    const map = restingMap(view, defs).map!
+    const [use] = prepared('<body><doop-use component="Button" label="Copy"></doop-use></body>').match(
+      /<button[^]*<\/button>/,
+    )!
+    const written = [
+      use.replaceAll(/(data-doop-(?:instance|rev|id|part))="([^"]*)"/g, (_all, name, value) => spelled(name, value)),
+      `<doop-use ${spelled('component', 'Button')} ${spelled('label', 'New')}></doop-use>`,
+      `<DOOP-USE ${spelled('component', 'Icon')}></DOOP-USE>`,
+      `<i ${spelled('data-doop-lost-use', 'x')}></i>`,
+    ]
+    for (const text of written)
+      for (const at of ['<body>', '</body>'])
+        expectSame(insertAt(view, view.indexOf(at) + (at === '<body>' ? at.length : 0), text), map, `${text} at ${at}`)
   })
 })

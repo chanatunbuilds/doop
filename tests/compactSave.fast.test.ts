@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { compactSave, editedHtml, htmlEdit, packSpans, savedDocument, unpackSpans } from '../shared/compactSave.ts'
 import type { MappedText } from '../shared/frameMap.ts'
-import { restingMap } from '../shared/frameLift.ts'
-import { BREAKS, DOCUMENTS, EDITS, defs, insertAt, numbers, positions, prepared } from './editedFrames.ts'
+import { restingMap, wakingMap } from '../shared/frameLift.ts'
+import { BREAKS, DOCUMENTS, EDITS, define, defs, insertAt, numbers, positions, prepared } from './editedFrames.ts'
 
 describe.each(Object.entries(DOCUMENTS))('a compact save of a frame of %s', (_name, source) => {
   const view = prepared(source)
@@ -43,6 +43,23 @@ describe.each(Object.entries(DOCUMENTS))('a compact save of a frame of %s', (_na
     expect(save.html).toContain(other)
     expect(savedDocument(restingMap(moved, defs).map!, save)).toBeUndefined()
   })
+})
+
+it('is refused once a component it shows renders something else of the same length', () => {
+  const tag = (text: string) => define('ctag000001', 'Tag', `<b class="tag">${text}</b>`)
+  tag('Buy')
+  const html = '<doop-use component="Tag"></doop-use>'.repeat(3)
+  const held = restingMap(
+    prepared(`<!doctype html><html><head></head><body><p>one</p>${html}</body></html>`),
+    defs,
+  ).map!
+  const save = compactSave(held, held.view.replace('one', 'two'))!
+  expect(savedDocument(held, save)).toBe(held.view.replace('one', 'two'))
+
+  tag('Pay')
+  const now = wakingMap(held.source, defs, 'frame').map!
+  expect(now.view).toBe(held.view.replaceAll('Buy', 'Pay'))
+  expect(savedDocument(now, save)).toBeUndefined()
 })
 
 it('answers with the one replacement that makes the document what was stored', () => {

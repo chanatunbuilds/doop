@@ -202,7 +202,7 @@ page: [INDEX.md](INDEX.md).
   The browser verifies worker output against the server digest and can request the server expansion.
   A frame with an exact map is sent as its source at no cost, with where its references stand (`spans`). The
   editor then saves it without the instances an edit left alone (`shared/compactSave.ts`): the server writes
-  those out from its own map, checks the length, runs the save as one of the whole document, and answers with
+  those out from its own map, checks the document's length and checksum, runs the save as one of the whole document, and answers with
   the one replacement (`htmlEdit`) that makes the browser's document the stored one. If its map does not match,
   it refuses with 422 `send_whole` before writing, and the browser sends the whole document. A canvas on an
   actor takes whole documents. Tests: `compactSave.fast.test.ts`, `compactSave.server.test.ts`,

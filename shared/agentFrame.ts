@@ -1,3 +1,4 @@
+import { indexOfAscii } from './asciiSearch.ts'
 import { attrOf, compactEdits, escapeAttr, readInstance, type EngineContext } from './componentEngine.ts'
 import { USE_TAG, isDeleted, type ComponentDef } from './components.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
@@ -41,7 +42,9 @@ export function agentFrame(map: FrameMap, ctx: EngineContext): AgentFrame | unde
 }
 
 function readInstances({ view, spans, defs }: FrameMap, source: string, ctx: EngineContext) {
-  if ([DOOP_ATTR.component, DOOP_ATTR.componentHead, DOOP_ATTR.tokens].some((attr) => source.includes(attr)))
+  if (
+    [DOOP_ATTR.component, DOOP_ATTR.componentHead, DOOP_ATTR.tokens].some((attr) => indexOfAscii(source, attr) !== -1)
+  )
     return undefined
   const plain = plainComponents(defs)
   const pieces: { text: string; instance?: AgentInstance }[] = spans.map((span) => {

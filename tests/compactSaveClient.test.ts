@@ -47,7 +47,7 @@ it('sends the instances an edit left alone as their references', async () => {
   expect(bodies).toHaveLength(1)
   expect(bodies[0]).toMatchObject({
     html: `<p>two</p>${reference}`,
-    compact: { length: edited.length },
+    compact: { length: edited.length, checksum: expect.any(Number) },
     expectedUpdatedAt: 5,
   })
   expect(saved).toEqual({ ...meta, updatedAt: 6, html: stored })

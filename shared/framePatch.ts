@@ -39,6 +39,9 @@ export interface PatchOptions extends PrepareOptions {
   forms?: () => readonly FrameForm[]
 }
 
+/* the attribute however it is written: any quotes or none, in capitals, with no value */
+const MAIN = new RegExp(`${DOOP_ATTR.component}(?![\\w-])`, 'i')
+
 /** `map` describes the frame as it is; `finish` is `prepareFrameDocument`'s. */
 export function prepareFramePatch(
   store: FrameWriteStore,
@@ -53,7 +56,7 @@ export function prepareFramePatch(
   if (store.components().some((def) => def.mainFrameId === frameId)) return undefined
   const mixed = mixedDocument(map, incoming, forms)
   if (!mixed?.kept.length || mixed.html.length > maxParse) return undefined
-  if (mixed.html.includes(DOOP_ATTR.lostUse) || mixed.html.includes(`${DOOP_ATTR.component}="`)) return undefined
+  if (mixed.html.includes(DOOP_ATTR.lostUse) || MAIN.test(mixed.html)) return undefined
 
   const { source } = map
   const adoption: LibraryAdoption = { by, added: [] }
