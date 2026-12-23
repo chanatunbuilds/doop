@@ -149,6 +149,8 @@ Tailscale address, and the web port if `VITE_PORT` differs).
 - `BETTER_AUTH_URL` must be that same origin, or absolute URLs the server builds (uploaded
   images, for one) keep pointing at `localhost` and break on the other device.
 
+Over plain HTTP on such an address, browsers switch off some features, such as clipboard access.
+
 Unset, both variables leave behaviour unchanged: localhost-only. Only do this on a network you
 trust — the dev server is the full app, API included, not something to expose publicly.
 
