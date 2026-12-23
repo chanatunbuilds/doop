@@ -123,6 +123,9 @@ export interface State {
   /** open frame context menu; deferPanel hides the Inspector until it closes
    *  (right-click selecting a frame must not slide a panel in under the menu) */
   ctxMenu: { frameId: string; deferPanel: boolean } | null
+  /** an element a menu asked to comment on: its frame opens the composer once
+   *  it has found the element (useFrameSelection) */
+  commentRequest: { frameId: string; selector: string } | null
   /** the element outlined inside the selected frame — a click on the frame
    *  surface and a click on a Layers row both land here, so the outline in
    *  the frame and the highlighted row stay in step */
@@ -500,6 +503,7 @@ export const useStore = create<State>((set, get) => ({
   inspectorOpen: false,
   pagePanelOpen: false,
   ctxMenu: null,
+  commentRequest: null,
   selectedElement: null,
   selectedElements: [],
   hoveredLayer: null,

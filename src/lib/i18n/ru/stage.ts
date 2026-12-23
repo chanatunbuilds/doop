@@ -107,6 +107,7 @@ export const stage: Catalog['stage'] = {
   saving: 'Сохранение…',
   approvalWait: 'Дождитесь сохранения изменений перед одобрением.',
   approvalApproversOnly: 'Одобрять фреймы могут только назначенные проверяющие.',
+  comment: 'Комментировать',
   commentOnElement: 'Комментарий к элементу…',
   commentOnFrame: 'Комментарий к фрейму…',
   commentHere: 'Оставьте комментарий…',

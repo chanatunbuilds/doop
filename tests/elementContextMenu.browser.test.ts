@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, pagePerTest, screenshotPath } from './browser'
+import type { CanvasRole } from '../shared/canvasRole'
 import type { Frame } from '../shared/types'
 
 declare global {
@@ -10,7 +11,7 @@ declare global {
     releaseContextMessage?: () => void
     heldFrameMessage?: unknown
     contextMenuHarness: {
-      seed: (frames: Frame[], zoom?: number) => void
+      seed: (frames: Frame[], zoom?: number, role?: CanvasRole) => void
       selection: () => { frameId: string; selector: string } | null
       updateHtml: (html: string) => void
       selectMany: (ids: string[]) => void
@@ -265,6 +266,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     expect(await items()).toEqual([
       'Copy',
       'Cut',
+      'Comment',
       'Copy/Paste as',
       'Paste',
       'Paste to replace',
@@ -400,6 +402,32 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     await page.waitForFunction(() => document.querySelector('[role="menuitem"]')?.textContent?.startsWith('Copy'))
     expect(await page.evaluate(() => window.contextMenuHarness.selection())).toBeNull()
     expect(await page.evaluate(() => window.contextMenuHarness.panelOpen())).toBe(false)
+  })
+
+  it.each(['edit', 'comment'] as const)('comments on a layer from its Layers row with %s access', async (role) => {
+    const posted: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/comments') && request.method() === 'POST') posted.push(request.postData()!)
+    })
+    await page.evaluate(({ frame, role }) => window.contextMenuHarness.seed([frame], 1, role), { frame: saved, role })
+    await page.click('[role="treeitem"][data-row-key="f"]')
+    await page.click('[data-row-key="f|#text"]', { button: 'right' })
+    await choose('Comment')
+    await page.waitForSelector('textarea[placeholder="Leave a comment on this element…"]')
+    await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA')
+    await page.keyboard.type('Tighten this')
+    await page.keyboard.down('Control')
+    await page.keyboard.press('Enter')
+    await page.keyboard.up('Control')
+    await expect.poll(() => posted.length).toBe(1)
+    expect(JSON.parse(posted[0]!)).toMatchObject({ selector: '#text', text: 'Tighten this' })
+  })
+
+  it('offers no Layers row menu with view access', async () => {
+    await page.evaluate((frame) => window.contextMenuHarness.seed([frame], 1, 'view'), saved)
+    await page.click('[role="treeitem"][data-row-key="f"]')
+    await page.click('[data-row-key="f|#text"]', { button: 'right' })
+    expect(await page.$('[role="menu"]')).toBeNull()
   })
 
   it('does not open the frame or background menu in empty frame space', async () => {

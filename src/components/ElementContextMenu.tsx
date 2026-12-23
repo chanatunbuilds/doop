@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { copyElementLink } from '../lib/elementLink'
 import { copyElementPng, type ElementTarget } from '../lib/frameExport'
@@ -18,7 +18,7 @@ import {
 } from '../lib/layerEdits'
 import { elementExportTarget, elementHtml, isElementHidden, isElementLocked } from '../lib/layers'
 import { MOD_KEY } from '../lib/keys'
-import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
+import { canCommentOpenCanvas, canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { useT } from '../lib/i18n'
 import { saveInstanceChange } from '../lib/propertyEdits'
 import {
@@ -55,19 +55,32 @@ export interface LiveHit {
 type ElementMenuProps = { frame: Frame; selector: string | null; hit?: LiveHit }
 
 /** The items also ask for the export dialog, which outlives the menu. */
-type ElementItemsProps = ElementMenuProps & { onExport: (target: ElementTarget) => void }
+type ElementItemsProps = ElementMenuProps & {
+  onExport: (target: ElementTarget) => void
+  onComment: (run: () => void) => void
+}
 
 export function ElementContextMenu({ frame, selector, hit }: ElementMenuProps) {
   const [exporting, setExporting] = useState<ElementTarget | null>(null)
+  /* run once the menu has closed: its focus trap would take the composer's focus */
+  const comment = useRef<(() => void) | null>(null)
   return (
     <>
       <ContextMenuContent
         onCloseAutoFocus={(event) => {
-          // The export dialog owns focus once the menu closes.
-          if (exporting) event.preventDefault()
+          // The export dialog, or the comment composer, owns focus once the menu closes.
+          if (exporting || comment.current) event.preventDefault()
+          comment.current?.()
+          comment.current = null
         }}
       >
-        <ElementMenuItems frame={frame} selector={selector} hit={hit} onExport={setExporting} />
+        <ElementMenuItems
+          frame={frame}
+          selector={selector}
+          hit={hit}
+          onExport={setExporting}
+          onComment={(run) => (comment.current = run)}
+        />
         {clientIntegrations.map(({ id, FrameMenuItem }) => FrameMenuItem && <FrameMenuItem key={id} frame={frame} />)}
       </ContextMenuContent>
       {exporting && <FrameExportModal frame={frame} element={exporting} onClose={() => setExporting(null)} />}
@@ -93,7 +106,7 @@ function cutLayers(frame: Frame, selectors: string[]) {
  *  structure, stacking, transform, visibility. Commands that act on the
  *  selection are registry rows (`ActionMenuItem`); the right-click picked the
  *  layer first, or kept the multi-pick it landed in. */
-function ElementMenuItems({ frame: shown, selector, hit, onExport }: ElementItemsProps) {
+function ElementMenuItems({ frame: shown, selector, hit, onExport, onComment }: ElementItemsProps) {
   /* the live frame: a Layers row hands over the copy it last drew, which a
      move leaves behind (Copy as PNG and the shape's delete read its box) */
   const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === shown.id)) ?? shown
@@ -128,6 +141,7 @@ function ElementMenuItems({ frame: shown, selector, hit, onExport }: ElementItem
   const { scale } = useExportSettings()
   const frameClip = hasFrameClip()
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
+  const canComment = useStore(canCommentOpenCanvas)
   /* the multi-pick the right-click landed in, else the clicked layer alone */
   const picked = state.selectedElement?.frameId === frame.id ? pickedSelectors(state) : []
   const selectors = selector && picked.includes(selector) ? picked : selector ? [selector] : []
@@ -167,6 +181,21 @@ function ElementMenuItems({ frame: shown, selector, hit, onExport }: ElementItem
         >
           {t('common.cut')}
           <MenuHint>{MOD_KEY}X</MenuHint>
+        </ContextMenuItem>
+      )}
+      {selector && exists && canComment && (
+        <ContextMenuItem
+          disabled={hidden}
+          onSelect={() =>
+            onComment(() => {
+              const s = useStore.getState()
+              s.select(frame.id)
+              s.pickElement({ frameId: frame.id, selector }, true)
+              useStore.setState({ commentRequest: { frameId: frame.id, selector } })
+            })
+          }
+        >
+          {t('stage.comment')}
         </ContextMenuItem>
       )}
       {selector && exists && (

@@ -203,6 +203,14 @@ export function useFrameSelection({
   /* the shape's own layer lock holds the shell's grips too: a resize of the
      shell is a resize of the locked shape */
   const shellLocked = useMemo(() => !!shellSel && isLayerLocked(frame, shellSel), [frame, shellSel])
+  /* Comment in an element's menu: the composer opens once the element it
+     picked has been found; another pick drops the request. */
+  const commentSel = useStore((s) => (s.commentRequest?.frameId === frame.id ? s.commentRequest.selector : null))
+  useEffect(() => {
+    if (!commentSel || (wantedSel === commentSel && probeSel !== commentSel)) return
+    useStore.setState({ commentRequest: null })
+    if (wantedSel === commentSel) setComposing(true)
+  }, [commentSel, wantedSel, probeSel, setComposing])
   /* Returning to a frame-only link (or closing the element panel) also
      removes the previous element's outline. */
   useLayoutEffect(() => {

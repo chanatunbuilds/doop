@@ -118,6 +118,7 @@ export const stage: Catalog['stage'] = {
   approvalApproversOnly: 'Só aprovadores podem aprovar frames aqui.',
 
   /* comments */
+  comment: 'Comentar',
   commentOnElement: 'Deixe um comentário neste elemento…',
   commentOnFrame: 'Deixe um comentário neste frame…',
   commentHere: 'Deixe um comentário aqui…',

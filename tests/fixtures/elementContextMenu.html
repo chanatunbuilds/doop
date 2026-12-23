@@ -29,9 +29,9 @@
       )
 
       window.contextMenuHarness = {
-        seed: (frames, zoom = 1) => {
+        seed: (frames, zoom = 1, role = 'edit') => {
           clearHistory()
-          useStore.getState().setCanvas({ id: 'c', name: 'Menus', frames, createdAt: 0, updatedAt: 0 })
+          useStore.getState().setCanvas({ id: 'c', name: 'Menus', role, frames, createdAt: 0, updatedAt: 0 })
           useStore.getState().select(null)
           useStore.getState().setViewport({ x: 0, y: 0, zoom })
           document.documentElement.style.setProperty('--zoom', String(zoom))

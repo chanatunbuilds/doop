@@ -119,6 +119,7 @@ export const stage: Catalog['stage'] = {
   approvalApproversOnly: '只有审批人可以在此批准画框。',
 
   /* comments */
+  comment: '评论',
   commentOnElement: '对此元素发表评论…',
   commentOnFrame: '对此画框发表评论…',
   commentHere: '在此发表评论…',

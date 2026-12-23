@@ -119,6 +119,7 @@ export const stage = {
   approvalApproversOnly: 'Only approvers can approve frames here.',
 
   /* comments */
+  comment: 'Comment',
   commentOnElement: 'Leave a comment on this element…',
   commentOnFrame: 'Leave a comment on this frame…',
   commentHere: 'Leave a comment here…',

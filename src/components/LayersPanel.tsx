@@ -12,7 +12,7 @@ import {
 } from 'react'
 import type { Frame } from '../../shared/types'
 import type { WireComponentDef } from '../../shared/components'
-import { canEditOpenCanvas, pickedSelectors, useStore, type State } from '../lib/store'
+import { canCommentOpenCanvas, canEditOpenCanvas, pickedSelectors, useStore, type State } from '../lib/store'
 import { layerPlacement } from '../lib/frameBridge'
 import { currentPageCanvas, usePageFramesIgnoringBoxes, usePageLoading } from '../lib/pages'
 import { PagesPanel, sectionHeading } from './PagesPanel'
@@ -1264,7 +1264,7 @@ function NodeRow({
         if (!isLayerLocked(frame, node.selector)) startRename()
       }}
       onContextMenu={(e) => {
-        if (readOnly) return
+        if (readOnly && !canCommentOpenCanvas(useStore.getState())) return
         openMenu(e)
         /* a right-click inside a multi-selection keeps the selection, so
                the menu's commands act on all of it, with the clicked layer
