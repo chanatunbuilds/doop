@@ -125,7 +125,7 @@ export function FrameTitle({ frame, editors, stream, stack, cursor, onPointerDow
         {frame.name}
       </span>
       <FrameApprovalBadge frame={frame} />
-      <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
+      <span className="flex shrink-0 gap-1 empty:hidden @max-[180px]/title:order-first">
         {stream && (
           <span
             className={EDITOR_CHIP}

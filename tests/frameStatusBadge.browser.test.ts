@@ -36,7 +36,12 @@ describe.skipIf(!findBrowserPath())('frame status badge', { timeout: 30_000 }, (
     expect(errors).toEqual([])
   })
 
-  it.each([400, 240])('is never cut off by the edge of a %ipx frame, at any zoom', async (frameWidth) => {
+  it.each([
+    [400, 0],
+    [240, 0],
+    /* edited since approval: the wider clock mark */
+    [240, 1],
+  ])('is never cut off by the edge of a %ipx frame, at any zoom (edited: %i)', async (frameWidth, updatedAt) => {
     const page = await pages.open()
     page.setDefaultTimeout(10_000)
     page.on('pageerror', (err) => errors.push(String(err)))
@@ -54,12 +59,17 @@ describe.skipIf(!findBrowserPath())('frame status badge', { timeout: 30_000 }, (
           updatedAt: 0,
         })
       },
-      { ...frame, width: frameWidth },
+      {
+        ...frame,
+        width: frameWidth,
+        updatedAt,
+        approval: { ...frame.approval!, status: updatedAt ? ('ready_for_dev' as const) : frame.approval!.status },
+      },
     )
     await page.waitForSelector('[data-frame-title] [data-status]')
 
     /* from 400px on screen down to 19px */
-    for (const zoom of [1, 0.5, 0.33, 0.25, 0.12, 0.08]) {
+    for (const zoom of [1, 0.5, 0.33, 0.25, 0.12, 0.105, 0.08]) {
       await page.evaluate((zoom) => window.rulersHarness.viewport({ x: 100, y: 100, zoom }), zoom)
       await page.waitForFunction(
         (width) => Math.abs(document.querySelector('[data-frame-title]')!.getBoundingClientRect().width - width) < 1,
@@ -68,13 +78,21 @@ describe.skipIf(!findBrowserPath())('frame status badge', { timeout: 30_000 }, (
       )
       const overflow = await page.$eval('[data-frame-title]', (title) => {
         const badge = title.querySelector('[data-status]')!
-        const last = badge.lastElementChild!.getBoundingClientRect()
+        /* the dot or clock: the one mark left once the words are hidden */
+        const mark = badge.firstElementChild!.getBoundingClientRect()
+        const words = badge.lastElementChild!.getBoundingClientRect()
         const box = badge.getBoundingClientRect()
         const edge = title.getBoundingClientRect().right
         /* neither the tag past the frame, nor its contents past the tag */
-        return Math.max(box.right - edge, last.width ? last.right - box.right : 0)
+        return {
+          past: box.width
+            ? Math.max(box.right - edge, mark.right - box.right, words.width ? words.right - box.right : 0)
+            : 0,
+          shown: mark.width > 0,
+        }
       })
-      expect(overflow, `zoom ${zoom}`).toBeLessThanOrEqual(0.5)
+      expect(overflow.past, `zoom ${zoom}`).toBeLessThanOrEqual(0.5)
+      expect(overflow.shown, `zoom ${zoom}`).toBe(frameWidth * zoom >= 24)
       /* at 200px there is room for every word: the frame's name gives way first */
       if (zoom === 0.5) {
         const clipped = await page.$eval('[data-status] > span:last-child', (el) => el.scrollWidth - el.clientWidth)
