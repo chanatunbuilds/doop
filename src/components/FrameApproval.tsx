@@ -69,7 +69,7 @@ export function FrameApprovalBadge({ frame, compact = false }: { frame: Frame; c
       tone={reopened ? 'banned' : 'outline'}
       /* in a frame's title the words give way (after the name, then to the
          dot alone) so the tag stays within the frame's width */
-      className={compact ? 'shrink-0' : 'min-w-0'}
+      className={compact ? 'shrink-0' : 'min-w-0 @max-[24px]/title:hidden'}
       title={`${label} · ${statusLine(t, frame)}`}
       aria-label={label}
       data-status={status.id}

@@ -121,7 +121,9 @@ export function FrameTitle({ frame, editors, stream, stack, cursor, onPointerDow
         </Tooltip>
       )}
       {/* takes only what the badges leave, so they lose no letters to it */}
-      <span className="min-w-0 max-w-max grow basis-0 overflow-hidden text-ellipsis">{frame.name}</span>
+      <span className="min-w-0 max-w-max grow basis-0 overflow-hidden text-ellipsis @max-[48px]/title:hidden">
+        {frame.name}
+      </span>
       <FrameApprovalBadge frame={frame} />
       <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
         {stream && (

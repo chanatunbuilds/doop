@@ -36,32 +36,35 @@ describe.skipIf(!findBrowserPath())('frame status badge', { timeout: 30_000 }, (
     expect(errors).toEqual([])
   })
 
-  it('is never cut off by the edge of its frame, at any zoom', async () => {
+  it.each([400, 240])('is never cut off by the edge of a %ipx frame, at any zoom', async (frameWidth) => {
     const page = await pages.open()
     page.setDefaultTimeout(10_000)
     page.on('pageerror', (err) => errors.push(String(err)))
     await page.setViewport({ width: 1200, height: 800 })
     await page.goto(fixtureUrl('rulers.html'))
     await page.waitForFunction(() => !!window.rulersHarness)
-    await page.evaluate((frame) => {
-      window.rulersHarness.seed({
-        id: 'c',
-        name: 'Badge',
-        frames: [frame],
-        pages: [{ id: 'first', name: 'Main' }],
-        createdAt: 0,
-        updatedAt: 0,
-      })
-    }, frame)
+    await page.evaluate(
+      (frame) => {
+        window.rulersHarness.seed({
+          id: 'c',
+          name: 'Badge',
+          frames: [frame],
+          pages: [{ id: 'first', name: 'Main' }],
+          createdAt: 0,
+          updatedAt: 0,
+        })
+      },
+      { ...frame, width: frameWidth },
+    )
     await page.waitForSelector('[data-frame-title] [data-status]')
 
-    /* on screen the frame is 400, 200, 132, 100, 48 and 32px wide */
+    /* from 400px on screen down to 19px */
     for (const zoom of [1, 0.5, 0.33, 0.25, 0.12, 0.08]) {
       await page.evaluate((zoom) => window.rulersHarness.viewport({ x: 100, y: 100, zoom }), zoom)
       await page.waitForFunction(
         (width) => Math.abs(document.querySelector('[data-frame-title]')!.getBoundingClientRect().width - width) < 1,
         {},
-        frame.width * zoom,
+        frameWidth * zoom,
       )
       const overflow = await page.$eval('[data-frame-title]', (title) => {
         const badge = title.querySelector('[data-status]')!
