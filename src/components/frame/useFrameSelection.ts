@@ -22,7 +22,8 @@ function showComposerSpot(x: number, y: number) {
     top >= COMPOSER_VIEW.top &&
     left <= window.innerWidth - COMPOSER_VIEW.right &&
     top <= window.innerHeight - COMPOSER_VIEW.bottom
-  if (!inView) useStore.getState().requestFlyToPoint(x, y)
+  /* the camera centres a point: aim at the composer's middle, not its corner */
+  if (!inView) useStore.getState().requestFlyToPoint(x + 120 / viewport.zoom, y + 100 / viewport.zoom)
 }
 
 /* what a surface click's probe is for; see `probeIntent` */
@@ -201,7 +202,8 @@ export function useFrameSelection({
       if (cur?.frameId !== over?.frameId || cur?.selector !== over?.selector) return
       const el = { frameId: frame.id, selector: probeSel }
       /* the Comment tool outlines the element without sliding its properties panel in */
-      if (useStore.getState().tool === 'comment') useStore.getState().setSelectedElement(el)
+      const { tool, commentRequest } = useStore.getState()
+      if (tool === 'comment' || commentRequest?.frameId === frame.id) useStore.getState().setSelectedElement(el)
       else useStore.getState().pickElement(el)
     } else if (previous && cur?.frameId === frame.id && cur.selector === previous) {
       /* Only clear a probe we actually removed. A link or Layers pick can

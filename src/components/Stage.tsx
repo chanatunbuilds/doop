@@ -564,9 +564,11 @@ export function Stage({
     from: { x: number; y: number; zoom: number },
   ): { x: number; y: number; zoom: number } | undefined {
     if ('point' in req) {
+      /* the middle of what the panels leave open, as `fitView` centres a frame */
+      const { left, right, top, bottom } = insetsRef.current
       return {
-        x: el.clientWidth / 2 - req.point.x * from.zoom,
-        y: el.clientHeight / 2 - req.point.y * from.zoom,
+        x: (el.clientWidth + left - right) / 2 - req.point.x * from.zoom,
+        y: (el.clientHeight + top - bottom) / 2 - req.point.y * from.zoom,
         zoom: from.zoom,
       }
     }

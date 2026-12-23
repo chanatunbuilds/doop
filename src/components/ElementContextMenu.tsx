@@ -190,7 +190,10 @@ function ElementMenuItems({ frame: shown, selector, hit, onExport, onComment }: 
             onComment(() => {
               const s = useStore.getState()
               s.select(frame.id)
-              s.pickElement({ frameId: frame.id, selector }, true)
+              /* as the Comment tool: outline the element, with no properties panel over the composer */
+              s.setSelectedElement({ frameId: frame.id, selector })
+              s.setElementPanelOpen(false)
+              s.setInspectorOpen(false)
               useStore.setState({ commentRequest: { frameId: frame.id, selector } })
             })
           }

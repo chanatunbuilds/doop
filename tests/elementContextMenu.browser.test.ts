@@ -435,6 +435,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     await page.waitForSelector('textarea[placeholder="Leave a comment on this element…"]')
     const flight = await page.evaluate(() => window.contextMenuHarness.flyTo())
     expect(!!flight).toBe(flies)
+    expect(await page.evaluate(() => window.contextMenuHarness.panelOpen())).toBe(false)
     if (flies) expect(flight!.point!.x).toBeGreaterThanOrEqual(x)
   })
 
