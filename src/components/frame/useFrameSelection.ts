@@ -9,21 +9,29 @@ import { useCamera } from '../../lib/camera'
 import { pickedSelectors, useStore } from '../../lib/store'
 import { frameCommentHit, locate, pickedHere, type ProbeHit } from './frameProbe'
 
-/* what a composer needs on screen to be seen: its own size, clear of the top bar and side panels */
-const COMPOSER_VIEW = { left: 260, top: 60, right: 320 + 240, bottom: 200 }
+/* the composer's box on screen: it opens above its anchor, from the anchor rightwards (POPOVER_SCALE) */
+const COMPOSER = { width: 240, height: 200, gap: 8 }
+/* what the top bar, the Layers rail with the tool pill, and the Agents panel cover */
+const COVERED = { top: 60, left: 340, right: 320 }
 
-/** Glide the camera to a composer's world point unless it would already be in view. */
+/** Glide the camera to a composer anchored at this world point unless it would already be in view. */
 function showComposerSpot(x: number, y: number) {
   const { viewport } = useCamera.getState()
   const left = x * viewport.zoom + viewport.x
-  const top = y * viewport.zoom + viewport.y
+  const bottom = y * viewport.zoom + viewport.y - COMPOSER.gap
   const inView =
-    left >= COMPOSER_VIEW.left &&
-    top >= COMPOSER_VIEW.top &&
-    left <= window.innerWidth - COMPOSER_VIEW.right &&
-    top <= window.innerHeight - COMPOSER_VIEW.bottom
-  /* the camera centres a point: aim at the composer's middle, not its corner */
-  if (!inView) useStore.getState().requestFlyToPoint(x + 120 / viewport.zoom, y + 100 / viewport.zoom)
+    left >= COVERED.left &&
+    left + COMPOSER.width <= window.innerWidth - COVERED.right &&
+    bottom - COMPOSER.height >= COVERED.top &&
+    bottom <= window.innerHeight
+  /* the camera centres a point: aim at the composer's middle, not its anchor */
+  if (!inView)
+    useStore
+      .getState()
+      .requestFlyToPoint(
+        x + COMPOSER.width / 2 / viewport.zoom,
+        y - (COMPOSER.gap + COMPOSER.height / 2) / viewport.zoom,
+      )
 }
 
 /* what a surface click's probe is for; see `probeIntent` */

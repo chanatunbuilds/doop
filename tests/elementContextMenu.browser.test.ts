@@ -425,10 +425,12 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   })
 
   it.each([
-    ['in view', 300, false],
-    ['out of view', 5000, true],
-  ])('brings the camera to a commented element only when it is %s', async (_, x, flies) => {
-    await page.evaluate((frame) => window.contextMenuHarness.seed([frame]), { ...saved, x, y: 100 })
+    ['in view', 400, 400, false],
+    ['out of view', 5000, 400, true],
+    ['so near the top that the composer above it would be cut off', 400, 60, true],
+  ])('brings the camera to a commented element only when it is %s', async (_, x, y, flies) => {
+    await page.setViewport({ width: 1400, height: 900 })
+    await page.evaluate((frame) => window.contextMenuHarness.seed([frame]), { ...saved, x, y })
     await page.click('[role="treeitem"][data-row-key="f"]')
     await page.click('[data-row-key="f|#text"]', { button: 'right' })
     await choose('Comment')
