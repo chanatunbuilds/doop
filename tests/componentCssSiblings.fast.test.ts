@@ -46,6 +46,12 @@ describe.each(['~', '+'])('a sibling condition joined by %s', (joiner) => {
     expect(own(selector, body)).toMatchObject({ rawCss: `${selector} { display: block }`, kept: [], dropped: [] })
   })
 
+  it.each(['div', 'div:hover'])('keeps an inner %s that shares the root tag', (target) => {
+    const body = '<div class="nav" data-main><i class="pin" data-doop-instance="n"></i><div class="menu"></div></div>'
+    const selector = `.pin ${joiner} ${target}`
+    expect(own(selector, body)).toMatchObject({ rawCss: `${selector} { display: block }`, dropped: [] })
+  })
+
   it('keeps a state already in the markup, under an ancestor theme', () => {
     const body = `<div class="nav" data-main><button class="toggle is-on"></button><div class="menu"></div></div>`
     const selector = `[data-doop-theme="dark"] .toggle.is-on ${joiner} .menu`

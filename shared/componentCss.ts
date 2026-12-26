@@ -348,9 +348,11 @@ function compoundInState(wanted: Tokens, tokens: Tokens): boolean {
 }
 
 /** What a main is made of: its own elements, and apart from them the components nested in it;
- *  and the elements it sits in, nearest first. `root` is what its root element alone names. */
+ *  and the elements it sits in, nearest first. `root` is what its root element alone names,
+ *  `inner` what its own elements below the root do. */
 interface SubtreeTokens {
   root: Tokens
+  inner: Tokens
   own: Tokens
   nested: Tokens
   ancestors: Element[]
@@ -361,6 +363,10 @@ const isSibling = (combinator: string) => combinator === '+' || combinator === '
 
 const namesElement = (wanted: Tokens, tokens: Tokens) =>
   compoundMatches(wanted, tokens) || compoundInState(wanted, tokens)
+
+/** Whether only the root can be meant: an inner `div` may be the target under a `div` root. */
+const namesOnlyRoot = (wanted: Tokens, { root, inner }: Pick<SubtreeTokens, 'root' | 'inner'>) =>
+  namesElement(wanted, root) && !namesElement(wanted, inner)
 
 /** A selected subtree: the selector as far as it concerns it, and a condition on the document
  *  it keeps (a theme), to be written before the scope. */
@@ -389,7 +395,8 @@ function scopeSubject(selector: string, scope: string): string {
  *  Null when its subject is not in the subtree at all. A subject inside a nested component counts
  *  only when the selector reaches it from one of the main's own elements (`.plan .btn`): that is
  *  this component restyling what it holds, where a bare `.btn` is the nested component's business. */
-function relevantSelector(selector: string, { root, own, nested, ancestors }: SubtreeTokens): Relevant | null {
+function relevantSelector(selector: string, tokens: SubtreeTokens): Relevant | null {
+  const { own, nested, ancestors } = tokens
   const compounds = compoundsOf(selector)
   if (!compounds.length) return null
   const isOwn = (index: number) => compoundMatches(compounds[index]!.wanted, own)
@@ -397,7 +404,9 @@ function relevantSelector(selector: string, { root, own, nested, ancestors }: Su
   const isNested = (index: number) => compoundMatches(compounds[index]!.wanted, nested)
   /* a nested component beside one of the main's own inner elements; the root has its siblings outside */
   const isNestedSibling = (index: number) =>
-    isSibling(compounds[index + 1]!.combinator) && isNested(index) && !namesElement(compounds[index + 1]!.wanted, root)
+    isSibling(compounds[index + 1]!.combinator) &&
+    isNested(index) &&
+    !namesOnlyRoot(compounds[index + 1]!.wanted, tokens)
   let first = compounds.length - 1
   if (!isOwn(first) && !inState(first)) {
     if (!isNested(first)) return null
@@ -513,7 +522,8 @@ function addTokens(el: Element, tokens: Tokens) {
   }
 }
 
-function tokensOf(root: Element, isNested: (el: Element) => boolean): Pick<SubtreeTokens, 'own' | 'nested'> {
+function tokensOf(root: Element, isNested: (el: Element) => boolean): Pick<SubtreeTokens, 'own' | 'inner' | 'nested'> {
+  const inner = noTokens()
   const own = noTokens()
   const nested = noTokens()
   const add = addTokens
@@ -521,9 +531,10 @@ function tokensOf(root: Element, isNested: (el: Element) => boolean): Pick<Subtr
   for (let next = stack.pop(); next; next = stack.pop()) {
     const inside = next.inside || (next.el !== root && isNested(next.el))
     add(next.el, inside ? nested : own)
+    if (!inside && next.el !== root) add(next.el, inner)
     for (const child of next.el.childNodes) if ('tagName' in child) stack.push({ el: child, inside })
   }
-  return { own, nested }
+  return { own, inner, nested }
 }
 
 const isInstanceRoot = (el: Element) => el.attrs.some((attr) => attr.name === DOOP_ATTR.instance)
@@ -550,11 +561,12 @@ function ancestorsOf(root: Element): Element[] {
  *  main's own elements have, or the main's root tag in an attribute state (`details[open]`). A
  *  rule that is not is a page's, a typo, or a nested component's, never kept on trust. Nor is one
  *  waiting on a sibling of the root that is not the main itself: that sibling is outside (#1048). */
-function anchored(selector: string, { own, root }: SubtreeTokens, rootTag: string): boolean {
+function anchored(selector: string, tokens: SubtreeTokens, rootTag: string): boolean {
+  const { own, root } = tokens
   const compounds = compoundsOf(selector)
   const outsideSibling = compounds.some(
     ({ combinator, wanted }, index) =>
-      isSibling(combinator) && namesElement(wanted, root) && !namesElement(compounds[index - 1]!.wanted, root),
+      isSibling(combinator) && namesOnlyRoot(wanted, tokens) && !namesElement(compounds[index - 1]!.wanted, root),
   )
   if (outsideSibling) return false
   return compounds.some(({ wanted }) => {
