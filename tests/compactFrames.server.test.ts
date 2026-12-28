@@ -12,8 +12,8 @@ import sharp from 'sharp'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { COMPOSES_HEADER } from '../shared/frameCompose.ts'
-import { withDefaultHeaders } from '../server/defaultHeaders.ts'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { withDefaultHeaders } from '../server/lib/defaultHeaders.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import type { Canvas, Frame, ServerMessage, WireFrame } from '../shared/types.ts'
 import { Client, startServer, type Server } from './harness.ts'
 import { until } from './support/until.ts'
@@ -475,7 +475,11 @@ describe('compact storage', () => {
     )
     const path = `/api/frames/${frame.id}/component-property`
     const send = (command: unknown) => owner.patch(path, { command, actor: { name: 'forged', clientId: 'this-tab' } })
-    expect((await send({})).status).toBe(400)
+    for (const command of [{}, undefined]) {
+      const refused = await send(command)
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toEqual({ kind: 'invalid', reason: 'Invalid property edit.' })
+    }
     const old = await cold([['alter table frame_versions add constraint fail_history check (false) not valid']])
     const source = old.frames.get(frame.id)!.html
     const instanceId = /id="([a-z0-9]{6})" label="Old"/.exec(source)![1]

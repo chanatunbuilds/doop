@@ -63,15 +63,15 @@ import { slotsAsEdited } from './slotKeys.ts'
 import { pushAll } from './pushAll.ts'
 
 /**
- * The component commands of the canvas write entry (server/canvasWrites.ts: `create-component`,
+ * The component commands of the canvas write entry (server/canvas/canvasWrites.ts: `create-component`,
  * `create-components`, `update-component`, `delete-component`, `restore-component`,
  * `restore-component-version`, `insert-instance`, `change-instances`), over a store any host that keeps a canvas implements: what each command
  * checks, in which order, which definitions it saves and which frames it writes. Every frame it
  * writes is an ordinary frame write of the host (`writeFrame`, `createFrame`), so the pipeline,
  * sign-off and history behave as for any other edit.
  *
- * The server's local host runs these (server/componentActions.ts, over
- * server/componentCommandStore.ts, which adds the room, activity, the propagation queue and the
+ * The server's local host runs these (server/canvas/components/componentActions.ts, over
+ * server/canvas/components/componentCommandStore.ts, which adds the room, activity, the propagation queue and the
  * journal around them), and so does a canvas actor's dry run (`CanvasActor.dryRun`, over
  * actors/actorComponentStore.ts). What only one host does is the store's: telling the room
  * (`broadcast`), the activity line (`log`), queueing the frames that follow a changed main
@@ -79,7 +79,7 @@ import { pushAll } from './pushAll.ts'
  * frame there is rendered from the definitions when read), and storing frames again
  * (`storeAgain`). Ids come from the store, which takes them from the command where the
  * server minted them, so both hosts given one command write the same ones.
- * Spec: .context/specs/components.md.
+ * See .context/reference/component-model.md.
  */
 
 /** A component command refused as asked: nothing it wrote stays, and the message says why. */
@@ -154,8 +154,9 @@ export interface ComponentCommandStore extends FrameWriteStore {
   storeAgain(frameIds: readonly string[]): void
   /** one unit: a throw out of `work` undoes everything it wrote, and goes on */
   unit<T>(work: () => T): T
-  /** keep what is done so far, whatever becomes of the rest (a sub-commit on the server) */
-  checkpoint(): void
+  /** keep what is done so far, whatever becomes of the rest (a sub-commit on the server, on its way
+   *  to Postgres while the promise is open) */
+  checkpoint(): Promise<void> | undefined
   /** work nothing depends on, run after what it is about has landed: undefined when it would
    *  take more than the parse budget has left, never a refusal of what is done */
   optional<T>(work: () => T): T | undefined
@@ -183,7 +184,7 @@ export interface ComponentCommandStore extends FrameWriteStore {
 }
 
 /** What placing an instance in a frame and changing the ones in it take of the host: that frame alone, so a server
- *  can run them on a copy of it (server/frameChange/changeInstances.ts). */
+ *  can run them on a copy of it (server/canvas/frames/frameChange/changeInstances.ts). */
 export type InstanceCommandStore = FrameWriteStore &
   Pick<ComponentCommandStore, 'agent' | 'frame' | 'readHtml' | 'writeFrame' | 'optional'>
 
@@ -734,14 +735,9 @@ function missingNested(store: ComponentCommandStore, def: ComponentDef): string[
  * rest go on, as create_components always made them. A <doop-use> naming nothing renders as
  * nothing: saved, the entry would lose that part for good, so it is refused (undone with its
  * unit) and can be sent again once that one exists. Anything but a `ComponentError` (the work
- * budget above all) rejects the whole command. `after` runs right after each entry is made,
- * before the next (what create_components read there).
+ * budget above all) rejects the whole command.
  */
-export function createComponentsIn<T extends CreatedEntry>(
-  store: ComponentCommandStore,
-  entries: readonly CreateFromHtml[],
-  after: (made: Extract<CreatedEntry, { ok: true }>, entry: CreateFromHtml) => T = (made) => made as T,
-): (T | Extract<CreatedEntry, { ok: false }>)[] {
+export function createComponentsIn(store: ComponentCommandStore, entries: readonly CreateFromHtml[]): CreatedEntry[] {
   /* A Community selection is one edit. A refused parent must not strand its children. */
   if (entries[0]?.community)
     return store.unit(() =>
@@ -761,7 +757,7 @@ export function createComponentsIn<T extends CreatedEntry>(
             ].includes(issue.code),
           )
         if (issue) fail(`Could not copy “${made.component.name}”. ${issue.message}`)
-        return after({ ok: true, ...made }, entry)
+        return { ok: true, ...made }
       }),
     )
   const refused: string[] = []
@@ -776,7 +772,7 @@ export function createComponentsIn<T extends CreatedEntry>(
           )
         return created
       })
-      return after({ ok: true, component: made.component, inferred: made.inferred }, entry)
+      return { ok: true, ...made }
     } catch (error) {
       if (!(error instanceof ComponentError || error instanceof WriteRefusedError)) throw error
       refused.push(entry.name)
@@ -1314,7 +1310,7 @@ function validateProps(def: ComponentDef, props: Record<string, string> | undefi
 }
 
 /** Every instance of one component in this markup cut loose with its look, nested ones and
- *  ones without an id included: the background queue's detach turn (server/componentActions.ts
+ *  ones without an id included: the background queue's detach turn (server/canvas/components/componentActions.ts
  *  `detachInFrame`), and `detachComponents` of `change-instances` on any host. */
 function detachAllOf(html: string, def: ComponentDef): { html: string; count: number } {
   let next = html

@@ -14,9 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { ttf } from './fontFiles'
 import { Client, startServer, type Server } from './harness'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ActorFrame, FramesEvent, FramesIndex } from '../actors/actor'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import type { Canvas, Frame, FrameVersionInfo, ServerMessage } from '../shared/types'
 import { until } from './support/until'
 
@@ -631,7 +631,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
   })
 
   it('keeps component instances as references in the actor, and writes no frame when a main changes', async () => {
-    /* compact frame storage (server/frameRest.ts): the actor holds a frame as a row does */
+    /* compact frame storage (server/canvas/frames/frameRest.ts): the actor holds a frame as a row does */
     const made = await ada.post(`/api/canvases/${canvas.id}/components`, {
       name: 'Badge',
       html: '<span class="badge"><b data-doop-prop="label">Hi</b></span>',
@@ -1199,6 +1199,27 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
       await rows(`select coalesce(asset_refs_pending, false) as pending from frames where id = '${other.id}'`),
     ).toEqual([{ pending: false }])
   }, 120_000)
+
+  it('lets a signed-out visitor on a share link read its frames in batches', async () => {
+    const shared = await json<Canvas>(ada.post('/api/canvases', { name: 'Shared' }))
+    const path = '/api/canvases/' + shared.id
+    const shown = await json<Frame>(ada.post(path + '/frames', { name: 'Shown', html: '<b>shown</b>' }))
+    await json(ada.patch(path, { linkAccess: 'view' }))
+    await cold()
+    const visitor = new Client(server)
+    const read = () => visitor.get(path + '/frame-views?frameId=' + shown.id)
+    const room = await joinRoom(visitor, shared.id, { frameViews: { mode: 'composed', version: 1, ifEnabled: true } })
+    try {
+      const init = room.messages.find((m) => m.type === 'init')!
+      expect(init.frameViews).toEqual({ mode: 'composed', version: 1 })
+      expect(init.canvas.frames.map((f) => [f.id, 'html' in f])).toEqual([[shown.id, false]])
+      expect(await json(read())).toMatchObject({ views: [{ html: expect.stringContaining('<b>shown</b>') }] })
+    } finally {
+      room.close()
+    }
+    await json(ada.patch(path, { linkAccess: 'none' }))
+    expect((await read()).status).toBe(401)
+  })
 
   it('aligns an actor canvas’s rows with its actor when it loads: missing ones written, stray ones dropped', async () => {
     const ids = (await json<Canvas>(ada.get(`/api/canvases/${canvas.id}`))).frames.map((f) => f.id).sort()

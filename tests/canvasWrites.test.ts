@@ -1,6 +1,7 @@
 import { Piscina } from 'piscina'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses.ts'
-import { activityOf, saveActivity } from './support/activityLog.ts'
+import { activityOf } from './support/persistStandIn.ts'
+import { changeOnItsWay } from './support/refusedChange.ts'
 import {
   afterEach,
   beforeEach,
@@ -12,47 +13,24 @@ import {
   vi,
   type MockInstance,
 } from 'vitest'
-import type { WriteFrameCommand } from '../server/canvasWrites.ts'
-import type { FrameRunner } from '../server/propagation.ts'
-import { RetryLaterError } from '../server/retryLater.ts'
-import { WriteRefusedError } from '../server/writeRefusal.ts'
+import type { WriteFrameCommand } from '../server/canvas/canvasWrites.ts'
+import { NotSaved } from '../server/db/writes/notSaved.ts'
+import type { FrameRunner } from '../server/canvas/frames/propagation.ts'
+import { RetryLaterError } from '../server/lib/retryLater.ts'
+import { WriteRefusedError } from '../server/lib/writeRefusal.ts'
 import type { Actor, Frame, ServerMessage } from '../shared/types'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
 const APPROVED = DEFAULT_FRAME_STATUSES.find((s) => s.category === 'approved')!
 
 /* persistence is not under test: what the entry does with an operation is */
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  dropFrameSaves: () => {},
-  deleteCanvas: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  getFrameVersion: async () => undefined,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveDecision: () => {},
-  saveProposal: () => {},
-  readCanvas: async () => undefined,
-}))
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 vi.mock('../shared/partialHtml.ts', { spy: true })
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { purgeThumbsThrough } = await import('../server/canvas/actions/effects.ts')
+const { store } = await import('../server/canvas/store.ts')
 const {
   CanvasMismatchError,
   FRAME_CHANGED,
@@ -61,24 +39,24 @@ const {
   settleIdleStreams,
   settleRetriesPending,
   wireCanvasWrites,
-} = await import('../server/canvasWrites.ts')
+} = await import('../server/canvas/canvasWrites.ts')
 const { newInlineData } = await import('../shared/inlineData.ts')
 const { healPartialHtml } = await import('../shared/partialHtml.ts')
-const { blankComponent, prepareFrameHtml } = await import('../server/components.ts')
-const { frameMapOf, keepFrameMap } = await import('../server/frameMaps.ts')
+const { blankComponent, prepareFrameHtml } = await import('../server/canvas/components/components.ts')
+const { frameMapOf, keepFrameMap } = await import('../server/canvas/frames/frameMaps.ts')
 const { restingMap } = await import('../shared/frameLift.ts')
 const { restingHtml } = await import('../shared/frameRest.ts')
 const { ComponentError, compactFrameHtml, createComponentFromHtml, instancesIn, updateComponent } =
-  await import('../server/componentActions.ts')
-const { openTransaction, transaction } = await import('../server/journal.ts')
-const { setActorCanvas } = await import('../server/actorCanvasRegistry.ts')
-const { runOperation, usage, WorkBudgetError } = await import('../server/workBudget.ts')
-const { withArgsCanvases } = await import('../server/toolLoads.ts')
-const propagation = await import('../server/propagation.ts')
-const { execTool, newRunState } = await import('../server/resident.ts')
+  await import('../server/canvas/components/componentActions.ts')
+const { openTransaction, transaction } = await import('../server/db/writes/journal.ts')
+const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
+const { runOperation, usage, WorkBudgetError } = await import('../server/canvas/workBudget.ts')
+const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { execTool, newRunState } = await import('../server/agents/resident.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
-/* The canvas write entry (server/canvasWrites.ts) and its local host: the server's own
+/* The canvas write entry (server/canvas/canvasWrites.ts) and its local host: the server's own
    actions. Its contract: always a promise, a failure only ever its rejection, and every
    kind of operation that awaits it undone by that rejection as by a thrown error. */
 
@@ -111,7 +89,7 @@ function handToActor(id: string) {
 
 /** The store refuses the next frame write, as storage or a work budget might. */
 const refuseNextWrite = () =>
-  vi.spyOn(store, 'updateFrame').mockImplementationOnce(() => {
+  vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
     throw new Error('storage refused')
   })
 
@@ -130,7 +108,7 @@ describe('browser saves', () => {
     const upload = new Promise<void>((resolve) => {
       finish = resolve
     })
-    const put = vi.spyOn(await import('../server/assets.ts'), 'storeInlineAssets').mockReturnValueOnce(upload)
+    const put = vi.spyOn(await import('../server/assets/assets.ts'), 'storeInlineAssets').mockReturnValueOnce(upload)
     const first = save(frame, { html })
     const last = save(frame, { html: doc('last') })
     expect(put).toHaveBeenCalledOnce()
@@ -146,7 +124,7 @@ describe('browser saves', () => {
   })
 
   it('protects the commit round trip from legacy writes and rechecks delayed documents', async () => {
-    const { holdPropertyCommit, PropertyCommitPending } = await import('../server/propertyCommit.ts')
+    const { holdPropertyCommit, PropertyCommitPending } = await import('../server/canvas/frames/propertyCommit.ts')
     const frame = screen()
     const release = holdPropertyCommit(canvasId)
     const stale = save(frame, { html: doc('stale') })
@@ -276,7 +254,7 @@ describe('a browser save of a large frame of components', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  /** A frame with its map, as a page read leaves one (server/store.ts `takeStoredHtml`). */
+  /** A frame with its map, as a page read leaves one (server/canvas/store.ts `takeStoredHtml`). */
   function screen(body = uses) {
     createComponentFromHtml(canvasId, { name: 'Tag', html: '<b class="tag" data-doop-prop="label">New</b>' }, agent)
     const frame = actions.createFrame(canvasId, { name: 'Screen', html: doc(`<p>before</p>${body}`) }, user)!
@@ -579,7 +557,7 @@ describe('whole documents from agents and imports', () => {
   })
 
   it('answers with the frame as it was saved, though the next save lands before the notes are there', async () => {
-    const { saveDocument } = await import('../server/agentDocuments.ts')
+    const { saveDocument } = await import('../server/agents/agentDocuments.ts')
     const frame = screen()
     const saved = await saveDocument(frame, { html: large('mine'), actor: agent, surface: 'mcp' })
     /* what the caller reads before the notes is its own save */
@@ -591,7 +569,7 @@ describe('whole documents from agents and imports', () => {
   })
 
   it('is answered before the write waiting behind it changes the frame', async () => {
-    const { saveDocument } = await import('../server/agentDocuments.ts')
+    const { saveDocument } = await import('../server/agents/agentDocuments.ts')
     const frame = screen()
     const versions: number[] = []
     const read = () => void versions.push(frame.updatedAt)
@@ -611,7 +589,7 @@ describe('whole documents from agents and imports', () => {
   it('keeps the save when what to say of it cannot be told', async () => {
     const frame = screen()
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { saveDocument } = await import('../server/agentDocuments.ts')
+    const { saveDocument } = await import('../server/agents/agentDocuments.ts')
     let jobs = 0
     meanwhile(() => {
       if (++jobs === 2) throw new Error('worker stopped')
@@ -876,6 +854,19 @@ describe('the canvas write entry, on its local host', () => {
     expect(store.getFrame(id)).toBeUndefined()
   })
 
+  it('drops the thumbnail of a deleted frame once the deletion is stored, and only then', async () => {
+    const dropped: string[] = []
+    purgeThumbsThrough((frameId) => void dropped.push(frameId))
+    onTestFinished(() => purgeThumbsThrough(() => {}))
+    const frame = actions.createFrame(canvasId, { name: 'Gone' }, user)!
+    await changeOnItsWay(canvasId, () => actions.deleteFrame(frame.id, user)).refuse()
+    expect(store.getFrame(frame.id)).toBeDefined()
+    const deletion = changeOnItsWay(canvasId, () => actions.deleteFrame(frame.id, user))
+    expect(dropped).toEqual([])
+    await deletion.take()
+    expect(dropped).toEqual([frame.id])
+  })
+
   it('reports a failure only by rejecting, never by throwing from the call', async () => {
     const frame = actions.createFrame(canvasId, { name: 'Kept' }, user)!
     const fails = refuseNextWrite()
@@ -1011,7 +1002,7 @@ describe('a rejected canvas write inside each kind of operation', () => {
   it('an MCP tool call is undone and tells nobody', async () => {
     const fails = refuseNextWrite()
     let created: string | undefined
-    /* the wrapper every MCP tool runs in (server/toolLoads.ts), with what a tool does */
+    /* the wrapper every MCP tool runs in (server/agents/toolLoads.ts), with what a tool does */
     await expect(
       withArgsCanvases(
         {},
@@ -1035,8 +1026,9 @@ describe('a rejected canvas write inside each kind of operation', () => {
     const frame = actions.createFrame(canvasId, { name: 'Home', html: doc('<p>before</p>') }, user)!
     sent = []
     const fails = refuseNextWrite()
+    const input = { frame_id: frame.id, html: doc('<p>after</p>'), version: String(frame.updatedAt) }
     const result = await execTool(
-      { type: 'tool_use', id: 't1', name: 'set_frame_html', input: { frame_id: frame.id, html: doc('<p>after</p>') } },
+      { type: 'tool_use', id: 't1', name: 'set_frame_html', input },
       canvasId,
       actions.resolveActor({ name: roleName(DEFAULT_ROLE_ID), kind: 'agent' }),
       newRunState(),
@@ -1251,7 +1243,7 @@ describe('streams through the canvas write entry', () => {
     updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, user)
     const html = store.getFrame(refusedFrame.id)!.html
     expect(html).not.toContain('Fresh')
-    const refuses = vi.spyOn(store, 'updateFrame').mockImplementationOnce(() => {
+    const refuses = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
       throw new WorkBudgetError('settle', canvasId, 'bytes')
     })
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -1478,7 +1470,7 @@ describe('settling idle streams', () => {
   it('retries a failing settle after 1 s and 5 s, then closes the stream, saying so', async () => {
     const frame = streamBehindItsComponent('Failing')
     const html = store.getFrame(frame.id)!.html
-    const fails = vi.spyOn(store, 'updateFrame').mockImplementation(() => {
+    const fails = vi.spyOn(store, 'keepFrame').mockImplementation(() => {
       throw new Error('storage refused')
     })
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -1519,7 +1511,7 @@ describe('settling idle streams', () => {
 
   it('forgets a failed settle once its stream has closed another way', async () => {
     const frame = streamBehindItsComponent('Forgotten')
-    const fails = vi.spyOn(store, 'updateFrame').mockImplementationOnce(() => {
+    const fails = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
       throw new Error('storage refused')
     })
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -1536,7 +1528,7 @@ describe('settling idle streams', () => {
 
   it('never rejects: a throw while closing, or anywhere in a pass, is logged, and the next pass runs', async () => {
     const frame = streamBehindItsComponent('Throwing')
-    const refuses = vi.spyOn(store, 'updateFrame').mockImplementationOnce(() => {
+    const refuses = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
       throw new WorkBudgetError('settle', canvasId, 'bytes')
     })
     /* the log line after a close throws: the close's own guard catches it */
@@ -1550,7 +1542,7 @@ describe('settling idle streams', () => {
 
     /* a throw outside the close (here the budget line itself): the pass's guard catches it */
     const other = streamBehindItsComponent('Throwing again')
-    const refusesAgain = vi.spyOn(store, 'updateFrame').mockImplementationOnce(() => {
+    const refusesAgain = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
       throw new WorkBudgetError('settle', canvasId, 'bytes')
     })
     logged.mockImplementation((line: unknown) => {
@@ -1582,6 +1574,109 @@ describe('settling idle streams', () => {
     >()
     const createUnchecked = () => runCanvasWrite('c', { type: 'create-frame', input: { name: 'x' }, actor: user })
     expectTypeOf<Awaited<ReturnType<typeof createUnchecked>>>().toEqualTypeOf<Frame | undefined>()
+  })
+})
+
+describe('an agent’s write into a frame another agent streams into', () => {
+  const codex: Actor = { name: 'Codex', kind: 'agent', color: '#111' }
+  const opening = '<!doctype html><html><head></head><body><main><h1>Title</h1>'
+  const write = {
+    edit: { type: 'edit-frame-html', find: 'Title', replace: 'Edited', inline: 'mcp' },
+    save: { type: 'write-frame', patch: { html: doc('<h1>Edited</h1>') }, inline: 'mcp' },
+    design: { type: 'write-frame', patch: { html: doc('<h1>Edited</h1>') }, inline: 'mcp', replace: true },
+  } as const
+  type Send = (frame: Frame) => Promise<unknown>
+  const send =
+    (what: keyof typeof write): Send =>
+    (frame) =>
+      runCanvasWrite(canvasId, { ...write[what], frameId: frame.id, actor: codex })
+  const place: Send = (frame) =>
+    runCanvasWrite(canvasId, { type: 'insert-instance', input: { frameId: frame.id, component: 'Card' }, actor: codex })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    createComponentFromHtml(canvasId, { name: 'Card', html: '<b class="card">Card</b>' }, user)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  /** A frame the first agent has streamed this much into, and `idle` ms gone by since. */
+  function streamed(html: string, idle: number) {
+    const frame = actions.createFrame(canvasId, { name: 'Live' }, user)!
+    actions.appendFrameHtml(frame.id, opening + html, agent, { start: true })
+    vi.setSystemTime(Date.now() + idle)
+    return frame
+  }
+
+  it.each([
+    ['an edit', send('edit')],
+    ['a whole save', send('save')],
+    ['an instance placed', place],
+  ])('refuses %s while chunks may still come', async (_what, writes) => {
+    const frame = streamed('<p>Rest</p>', 29_000)
+    const { html } = frame
+    await expect(writes(frame)).rejects.toThrow('Doop is streaming this frame')
+    expect(frame.html).toBe(html)
+    expect(actions.isFrameMidStream(frame.id)).toBe(true)
+    /* the design put in its place goes in at any time */
+    await send('design')(frame)
+    expect(frame.html).toContain('<h1>Edited</h1>')
+    expect(actions.isFrameMidStream(frame.id)).toBe(false)
+  })
+
+  it.each([
+    ['an edit', send('edit'), ''],
+    ['an edit of a large frame', send('edit'), 'plain text '.repeat(3500)],
+    ['a whole save', send('save'), ''],
+    ['an instance placed', place, ''],
+  ])('takes %s once the stream is abandoned, as after the clock settled it', async (_what, writes, more) => {
+    /** What the write leaves, the ids it mints set aside. */
+    async function outcome(settle: () => unknown) {
+      /* the stream left a component tag open, which is not for the other agent to close */
+      const frame = streamed(`${more}<doop-use component="Card"><p>Rest</p>`, 31_000)
+      await settle()
+      await writes(frame)
+      expect(actions.isFrameMidStream(frame.id)).toBe(false)
+      const html = frame.html.replace(/ data-doop-(?:id|part)="[^"]*"/g, '')
+      return { html, issues: actions.peekComponentIssues(frame.id) }
+    }
+    const settled = await outcome(() => settleIdleStreams())
+    expect(settled.html).toMatch(writes === place ? /<p>Rest<\/p>.*class="card"/s : '<h1>Edited</h1>')
+    expect(await outcome(() => {})).toEqual(settled)
+  })
+
+  it('puts a design in an abandoned stream’s place at the version it was made for', async () => {
+    const frame = streamed('<doop-use component="Card"><p>Rest</p>', 31_000)
+    const { updatedAt: ifUpdatedAt } = frame
+    await runCanvasWrite(canvasId, { ...write.design, frameId: frame.id, ifUpdatedAt, actor: codex })
+    expect(frame.html).toContain('<h1>Edited</h1>')
+    expect(actions.isFrameMidStream(frame.id)).toBe(false)
+  })
+
+  it('changes a component once when the stream was into its main’s frame, though the write is sent twice', async () => {
+    const card = store.getComponents(canvasId)[0]!
+    const main = store.getFrame(card.mainFrameId!)!
+    actions.appendFrameHtml(main.id, main.html.replace('</body></html>', ''), agent, { start: true })
+    vi.setSystemTime(Date.now() + 31_000)
+    const input = { html: '<b class="card">Fresh</b>' }
+    await runCanvasWrite(canvasId, { type: 'update-component', component: 'Card', input, actor: codex })
+    expect(store.getComponents(canvasId)[0]).toMatchObject({ rev: card.rev + 1 })
+    expect(main.html).toContain('>Fresh</b>')
+    expect(actions.isFrameMidStream(main.id)).toBe(false)
+  })
+
+  it('closes a stream that cannot be settled, and takes the write all the same', async () => {
+    const frame = streamed('<doop-use component="Card"></doop-use>', 0)
+    updateComponent(canvasId, 'Card', { html: '<b class="card">Fresh</b>' }, user)
+    vi.setSystemTime(Date.now() + 31_000)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    refuseNextWrite()
+    await send('edit')(frame)
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('settling the stream of frame'), expect.any(Error))
+    expect(frame.html).toContain('<h1>Edited</h1>')
+    expect(actions.isFrameMidStream(frame.id)).toBe(false)
   })
 })
 
@@ -1779,7 +1874,7 @@ describe('design tokens through the canvas write entry', () => {
 
   it('a rejected token command inside a request is undone, and tells nobody', async () => {
     const fails = refuseNextTokens()
-    /* what the HTTP middleware and undoRequest do with a request (server/middleware/errors.ts) */
+    /* what the HTTP middleware and undoRequest do with a request (server/http/middleware/errors.ts) */
     const request = openTransaction()
     await expect(
       request.run(async () => {
@@ -1850,7 +1945,7 @@ describe('design tokens through the canvas write entry', () => {
       content: 'invalid theme name “Dark Mode” — use a lowercase slug like "dark"',
     })
     /* storage failing is not a refusal of the list: the tool call fails, and is undone */
-    const fails = vi.spyOn(store, 'setTokenThemes').mockImplementationOnce(() => {
+    const fails = vi.spyOn(store, 'setTokens').mockImplementationOnce(() => {
       throw new Error('storage refused')
     })
     const failed = await execTool(
@@ -2173,12 +2268,12 @@ describe('the background queue through the canvas write entry', () => {
       thrown = true
       throw error
     }
-    const update = store.updateFrame.bind(store)
+    const keep = store.keepFrame.bind(store)
     const rerender = store.rerenderFrame.bind(store)
     const spies = [
-      vi.spyOn(store, 'updateFrame').mockImplementation((...args: Parameters<typeof store.updateFrame>) => {
+      vi.spyOn(store, 'keepFrame').mockImplementation((...args: Parameters<typeof store.keepFrame>) => {
         fail()
-        return update(...args)
+        return keep(...args)
       }),
       vi.spyOn(store, 'rerenderFrame').mockImplementation((...args: Parameters<typeof store.rerenderFrame>) => {
         fail()
@@ -2283,6 +2378,33 @@ describe('the background queue through the canvas write entry', () => {
       propagation.setTurnTimeout(timeout)
       logged.mockRestore()
     }
+  })
+
+  it('tries a frame again until Postgres takes the change, through an outage of minutes', async () => {
+    const [page] = await chips(1)
+    let refusals = 8
+    const routed: FrameRunner | undefined = propagation.routeFrameTask('propagate', async (...turn) => {
+      const outcome = await routed!(...turn)
+      if (refusals-- > 0) throw new NotSaved(new Error('the database is shutting down'))
+      return outcome
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await runCanvasWrite(canvasId, {
+        type: 'update-component',
+        component: 'Chip',
+        input: { find: 'class="chip"', replace: 'class="chip big"' },
+        actor: user,
+      })
+      const over = propagation.whenIdle()
+      for (let minutes = 0; minutes < 5; minutes++) await vi.advanceTimersByTimeAsync(60_000)
+      await over
+    } finally {
+      vi.useRealTimers()
+      propagation.routeFrameTask('propagate', routed!)
+    }
+    expect(refusals).toBe(-1)
+    expect(holdsChip(page!.id, 'chip big')).toBe(true)
   })
 
   it('keeps nothing of a turn whose canvas was deleted while it was in flight', async () => {

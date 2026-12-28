@@ -1,3 +1,4 @@
+import type { InstanceChange } from '../../shared/componentCommands'
 import {
   directBindings,
   parseBindings,
@@ -10,17 +11,18 @@ import {
   type WireComponentDef,
 } from '../../shared/components'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
+import { elementPath } from '../../shared/elementPath'
 import { plainSlotText } from '../../shared/propertySlots'
 import type { PropertyPosition } from '../../shared/propertyPath'
 import { propertyTemplate, type PropertyTemplate, isStoredPart, type StoredPart } from '../../shared/propertyTemplate'
 import { propertyTree } from '../../shared/propertyTree'
 import type { Frame } from '../../shared/types'
-import { api, errorMessage, type InstanceChangeInput } from './api'
+import { api, errorMessage } from './api'
 import { trackComponentInteraction } from './componentEvents'
 import { recordCreate, recordUpdate, recordUpdates } from './history'
 import { t } from './i18n'
 import { navigate } from './navigate'
-import { elementPath, readDocument, rootPartKey } from './layers'
+import { readDocument, rootPartKey } from './layers'
 import { isLayerLocked, linkedLayers, replaceLayerHtml } from './layerEdits'
 import { canEditOpenCanvas, useStore } from './store'
 import { actorHtmlCurrent, noteRoomHtml } from './actorReads'
@@ -35,7 +37,7 @@ import { DOOP_ATTR } from '../../shared/doopAttrs'
 /**
  * The editor's side of components. The server owns rendering and merging; this
  * reads what a selected element is from the frame's saved HTML and asks for
- * changes. Spec: .context/specs/components.md.
+ * changes. See .context/reference/component-model.md.
  */
 
 export type ComponentContext =
@@ -313,7 +315,7 @@ async function makeComponent(frame: Frame, selector: string, name: string) {
       { name, frameId: frame.id, element: selector },
       await savedWithPick(frame),
     )
-    const items = frames.flatMap((after) => {
+    const items = (frames ?? []).flatMap((after) => {
       const before = framesBefore.find((candidate) => candidate.id === after.id)
       useStore.getState().upsertFrame(after)
       return before && before.html !== after.html
@@ -356,7 +358,7 @@ export function promptMakeComponent(frame: Frame, selector: string) {
 /** Serialize inspector and context menu edits to each frame for this visit.
  * A queued edit takes its undo baseline from the preceding acknowledgement.
  * Never let a response replace a newer room update or revive a deleted frame. */
-export function changeInstance(frame: Frame, change: InstanceChangeInput) {
+export function changeInstance(frame: Frame, change: InstanceChange) {
   trackComponentInteraction(change.detach ? 'detach' : change.reset ? 'reset_overrides' : 'edit_property')
   const session = editorSession()
   return queueInstanceEdit(frame, async (current) => {

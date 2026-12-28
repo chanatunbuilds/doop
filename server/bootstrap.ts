@@ -1,24 +1,23 @@
 import { env } from './env.ts'
-import { resumeActorCleanups } from './actorBackend.ts'
-import { hydrateLibraries } from './componentLibrary.ts'
-import { store } from './store.ts'
-import * as actions from './actions.ts'
-import * as webhooks from './webhooks.ts'
-import { hydrateFonts } from './fonts.ts'
-import { initAuth, syncAdmins } from './auth.ts'
-import { hydrateInstanceSettings } from './instanceSettings.ts'
-import * as workspaces from './workspaces.ts'
-import * as folders from './folders.ts'
-import * as billing from './billing.ts'
+import { resumeActorCleanups } from './canvas/actor/actorBackend.ts'
+import { hydrateLibraries } from './canvas/components/componentLibrary.ts'
+import { store } from './canvas/store.ts'
+import * as actions from './canvas/actions.ts'
+import * as webhooks from './integrations/webhooks.ts'
+import { hydrateFonts } from './assets/fonts.ts'
+import { initAuth, syncAdmins } from './accounts/auth.ts'
+import { hydrateInstanceSettings } from './accounts/instanceSettings.ts'
+import * as billing from './workspaces/billing.ts'
+import { reportMissingKey } from './workspaces/workspaceBilling.ts'
 import { initDb } from './db/index.ts'
 import * as persist from './db/persist.ts'
-import * as backgrounds from './backgrounds.ts'
-import { seed } from './seed.ts'
-import { serverTierInfo } from './agentModel.ts'
-import { serverImageGenEnabled } from './imageGen.ts'
-import { hydrateCustomAgents } from './customAgents.ts'
-import { hydrateSkills } from './skills.ts'
-import { featureFlags } from './featureFlags.ts'
+import * as backgrounds from './assets/backgrounds.ts'
+import { seed } from './canvas/seed.ts'
+import { serverTierInfo } from './models/agentModel.ts'
+import { serverImageGenEnabled } from './agents/imageGen.ts'
+import { hydrateCustomAgents } from './workspaces/customAgents.ts'
+import { hydrateSkills } from './workspaces/skills.ts'
+import { featureFlags } from './accounts/featureFlags.ts'
 
 export async function bootstrap(): Promise<persist.Hydrated> {
   /* boot: connect the DB, hydrate memory, import pre-DB store.json once */
@@ -39,13 +38,12 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   const firstRun = !(await persist.anyCanvas())
   const imported = firstRun && (await persist.importLegacyJson()) !== null
   if (imported) data = await persist.hydrate()
-  await workspaces.hydrateWorkspaces() // before the first request: canvasRole reads membership
-  await folders.hydrateFolders() // and folders and groups
   await hydrateInstanceSettings() // the sign-in policy, read on every signup
   await webhooks.hydrateWebhooks()
   await hydrateFonts() // before the first request: frame writes add the faces they use
   await hydrateLibraries() // and the workspace library components they name
   billing.reportBillingConfig()
+  await reportMissingKey()
   /* before any canvas's tasks are read: what the last process left half done ends visibly */
   await persist.settleInterruptedWork()
   /* a canvas's tasks, feedback, decisions and proposals are read when it opens, and let go when it is left alone */
@@ -58,7 +56,7 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   pending.forEach((canvasId, i) => {
     setTimeout(
       () => {
-        import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+        import('./agents/resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
       },
       5_000 + i * 30_000,
     )
