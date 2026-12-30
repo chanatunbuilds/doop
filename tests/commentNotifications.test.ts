@@ -3,6 +3,7 @@ vi.mock('../server/workspaces/userBlocks.ts', () => ({
   blockedAuthors: mocks.blockedAuthors,
 }))
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { storedComments } from './support/persistStandIn.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 
 /* The notifier sits on the canvas event bus behind the real action layer, so
@@ -16,6 +17,11 @@ const mocks = vi.hoisted(() => ({
   blockedAuthors: vi.fn(async (_recipientId: string) => new Set<string>()),
 }))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
+/* the clock is the test's own, which would stop the worker after every test */
+vi.mock('../server/canvas/frames/frameThread.ts', async (original) =>
+  (await import('./support/frameJobsHere.ts')).frameJobsHere(await original()),
+)
 vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
 vi.mock('../server/ops/mailer.ts', () => ({ mailerConfigured: true, sendMail: mocks.sendMail }))
 vi.mock('../server/accounts/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))
@@ -103,19 +109,15 @@ beforeEach(async () => {
     () => {},
     () => {},
   )
-  actions.hydrateLogs({
-    tasks: new Map(),
-    feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
-  })
-  actions.setComments(CANVAS.id, [])
+  storedComments.length = 0
   vi.spyOn(store, 'getFrame').mockImplementation((id) => (id === FRAME.id ? FRAME : undefined))
   /* a comment stamps its element's id into the frame: apply it to the fixture */
   vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
     Object.assign(frame, fields, { html }),
   )
-  vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? { ...CANVAS, pages: PAGES } : undefined))
+  const canvas = { ...CANVAS, pages: PAGES }
+  vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? canvas : undefined))
+  vi.spyOn(store, 'canvasIfLoaded').mockImplementation((id) => store.getCanvas(id))
   /* an open answers the canvas as the test holds it (getCanvas, re-spied by some tests) */
   vi.spyOn(store, 'open').mockImplementation(async (id) => store.getCanvas(id))
   unsubscribe = events.onCanvasEvent(notify.onCanvasEvent)
@@ -294,14 +296,14 @@ describe('@mentions', () => {
     expect(sentTo()).toEqual(['bob@example.com'])
     await actions.moveComment(root.id, { pageId: 'p1', x: 1, y: 1 }, 'alice')
     const people = [{ id: 'bob', name: 'bob' }]
-    const edited = actions.editComment(root, 'alice', '@bob 42px', undefined, people)
+    const edited = await actions.editComment(root, '@bob 42px', undefined, people)
     expect(edited).toMatchObject({ text: '@bob 42px' })
     await deliver()
     expect(sentTo()).toEqual(['bob@example.com', 'carol@example.com'])
     expect(mails()[1]?.text).toContain('@bob 42px')
     expect(mails()[1]?.text).not.toContain('24px')
     if (typeof edited === 'string') throw Error(edited)
-    actions.editComment(edited, 'alice', '@bob 48px', edited.editedAt, people)
+    await actions.editComment(edited, '@bob 48px', edited.editedAt, people)
     await deliver()
     expect(mails()).toHaveLength(2)
   })

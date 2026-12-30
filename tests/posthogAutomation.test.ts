@@ -23,7 +23,6 @@ import {
 } from '../server/integrations/posthog/automation.ts'
 import { pageInsights } from '../server/integrations/posthog/insights.ts'
 import { createImportedWebpageFrame } from '../server/imports/webpageImport.ts'
-import { tasks as onBoard } from '../server/canvas/actions.ts'
 import { transaction } from '../server/db/writes/journal.ts'
 import { store } from '../server/canvas/store.ts'
 import * as persist from '../server/db/persist.ts'
@@ -35,6 +34,7 @@ import {
   type PostHogWatchTrigger,
 } from '../shared/posthogAutomation.ts'
 import type { Canvas } from '../shared/types.ts'
+import { addPeople } from './support/people.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -115,6 +115,7 @@ beforeAll(async () => {
 }, 30_000)
 
 beforeEach(async () => {
+  await addPeople(owner.id)
   stubEnv('POSTHOG_ALLOW_PRIVATE_HOSTS', 'true')
   stubEnv('BETTER_AUTH_URL', 'https://doop.example')
   await db.delete(tasks)
@@ -226,10 +227,9 @@ describe('the PostHog pull step', () => {
   })
 })
 
-it('goes on with its card on the board when the request that started the run is undone', async () => {
+it('goes on with its card when the request that started the run is undone', async () => {
   const automation = await create({ name: 'Weekly', steps: [{ ...agentStep, canvasId: canvas.id }] })
-  /* the board is in memory already */
-  expect(await onBoard(canvas.id)).toEqual([])
+  expect(await persist.readTasks(canvas.id)).toEqual([])
   const request = transaction(async () => {
     await runAutomation(automation.id)
     throw new Error('its commit was refused')
@@ -237,7 +237,7 @@ it('goes on with its card on the board when the request that started the run is 
   await expect(request).rejects.toThrow('its commit was refused')
   expect((await latestRun())?.status).toBe('running')
   const [card] = await db.select().from(tasks)
-  expect(await onBoard(canvas.id)).toMatchObject([{ id: card!.id }])
+  expect(await persist.readTasks(canvas.id)).toMatchObject([{ id: card!.id }])
 })
 
 describe('the PostHog watch trigger', () => {

@@ -79,6 +79,7 @@ const { mountCanvasRoutes } = await import('../server/canvas/routes/canvases.ts'
 const { mountCanvasMemberRoutes } = await import('../server/workspaces/routes/canvasMembers.ts')
 const { mountCardRoutes } = await import('../server/canvas/routes/cards.ts')
 const { mountCommentRoutes } = await import('../server/canvas/routes/comments.ts')
+const { mountDesignRoutes } = await import('../server/canvas/routes/designTokens.ts')
 const { mountFrameEditRoutes } = await import('../server/canvas/routes/frames.ts')
 const { mountPageRoutes } = await import('../server/canvas/routes/pages.ts')
 const { canvasPages } = await import('../shared/pages.ts')
@@ -103,6 +104,7 @@ beforeAll(async () => {
     mountCardRoutes,
     mountCommentRoutes,
     mountFrameEditRoutes,
+    mountDesignRoutes,
     mountCanvasAssetRoutes,
     mountPageRoutes,
   ])
@@ -119,7 +121,10 @@ beforeAll(async () => {
     () => {},
   )
   persist.restFramesThrough((id) => (store.getCanvas(id) ? store.getComponents(id) : undefined))
-  await db.insert(user).values({ id: 'mia', name: 'Mia', email: 'mia@doop.test' })
+  await db.insert(user).values([
+    { id: 'ada', name: 'Ada', email: 'ada@doop.test' },
+    { id: 'mia', name: 'Mia', email: 'mia@doop.test' },
+  ])
 
   const storeRows = RowBatch.prototype.store
   vi.spyOn(RowBatch.prototype, 'store').mockImplementation(async function (this: InstanceType<typeof RowBatch>) {
@@ -160,50 +165,17 @@ const agent = async (name: string, input = {}) => {
   return { status: answer.isError ? 503 : 200, body: answer as Record<string, unknown> }
 }
 const NOT_SAVED = { status: 503, body: { code: 'not_saved' } }
-const refused = () => new Error('the database is shutting down')
+const refused = () => Object.assign(new Error('the database is read-only'), { severity: 'ERROR', code: '25006' })
 /** how many commits (and other awaited writes) are on their way */
 const onTheirWay = (count: number) => vi.waitUntil(() => writeCounts().awaited === count)
 const used = async () => (await db.select().from(t.residentUsage))[0]?.used ?? 0
 const home = () => canvasPages(canvas)[0]!
-const comment = (text: string) =>
-  ask('POST', `/canvases/${canvas.id}/comments`, { pageId: home().id, x: 1, y: 2, text }) as Promise<{
-    status: number
-    body: { id: string }
-  }>
+/** A change that is stored with the commit of its request. */
+const guide = () => ask('PUT', `/canvases/${canvas.id}/guidelines/voice`, { title: 'Voice', markdown: 'Be brief' })
 
-/** What two people do at once, and how it shows in the database that it is done. */
-const twice: [what: string, prepare: () => Promise<[() => ReturnType<typeof ask>, () => Promise<unknown>]>][] = [
-  [
-    'renaming a canvas',
-    async () => [
-      () => ask('PATCH', `/canvases/${canvas.id}`, { name: 'Market' }),
-      async () => (await db.select().from(t.canvases).where(eq(t.canvases.id, canvas.id)))[0]!.name === 'Market',
-    ],
-  ],
-  [
-    'resolving a comment',
-    async () => {
-      const { id } = (await comment('Too small')).body
-      return [
-        () => ask('POST', `/comments/${id}/resolve`),
-        async () => !!(await db.select().from(t.comments).where(eq(t.comments.id, id)))[0]!.resolvedAt,
-      ]
-    },
-  ],
-  [
-    'sending a card',
-    async () => {
-      let sends = 0
-      return [
-        () => ask('POST', `/canvases/${canvas.id}/cards`, { title: 'Welcome', requestId: `press ${sends++ % 2}` }),
-        async () => (await db.select().from(t.tasks).where(eq(t.tasks.canvasId, canvas.id))).length === 1,
-      ]
-    },
-  ],
-]
-
-it.each(twice)('tells both people %s that it was not done, and does it when they ask again', async (_what, prepare) => {
-  const [act, done] = await prepare()
+it('tells both people renaming a canvas that it was not done, and does it when they ask again', async () => {
+  const act = () => ask('PATCH', `/canvases/${canvas.id}`, { name: 'Market' })
+  const name = async () => (await db.select().from(t.canvases).where(eq(t.canvases.id, canvas.id)))[0]!.name
   held = []
   const first = act()
   await vi.waitUntil(() => held!.length === 1)
@@ -213,31 +185,33 @@ it.each(twice)('tells both people %s that it was not done, and does it when they
   held[0]!(refused())
   expect(await first).toMatchObject(NOT_SAVED)
   expect(await second).toMatchObject(NOT_SAVED)
-  expect(await done()).toBe(false)
+  expect(await name()).toBe('Shop')
 
   held = undefined
   for (const again of [await act(), await act()]) expect(again.status).toBe(200)
-  expect(await done()).toBe(true)
+  expect(await name()).toBe('Market')
 })
 
 it('charges a card and a comment for an agent once they are stored, however often they are sent', async () => {
   const card = () => ask('POST', `/canvases/${canvas.id}/cards`, { title: 'Welcome', requestId: 'same' })
-  const mention = () => comment('@Designer make it larger')
-  for (const send of [card, mention]) {
-    const before = await used()
+  const mention = { pageId: home().id, x: 1, y: 2, text: '@Designer make it larger' }
+  const comment = () => ask('POST', `/canvases/${canvas.id}/comments`, mention)
+  const refuse = (send: () => ReturnType<typeof ask>) => {
+    vi.spyOn(db, 'transaction').mockRejectedValueOnce(refused())
+    return send()
+  }
+  for (const [send, before] of [
+    [card, 0],
+    [comment, 1],
+  ] as const) {
     for (let tries = 0; tries < 3; tries++) {
-      held = []
-      const answer = send()
-      await vi.waitUntil(() => held!.length === 1)
-      expect(await used()).toBe(before + 1)
-      held[0]!(refused())
-      expect(await answer).toMatchObject(NOT_SAVED)
+      expect(await refuse(send)).toMatchObject(NOT_SAVED)
       await vi.waitUntil(async () => (await used()) === before)
     }
-    held = undefined
     expect((await send()).status).toBe(200)
     expect(await used()).toBe(before + 1)
   }
+  expect(await db.$count(t.comments, eq(t.comments.canvasId, canvas.id))).toBe(1)
 })
 
 const png = () => Buffer.from(PNG, 'base64')
@@ -303,9 +277,9 @@ const atOnce: [what: string, act: () => ReturnType<typeof ask>, stored: () => Pr
   ],
 ]
 
-it.each(atOnce)('answers %s as done, though a comment on its way then is refused', async (_what, act, stored) => {
+it.each(atOnce)('answers %s as done, though a style guide on its way then is refused', async (_what, act, stored) => {
   held = []
-  const other = comment('Too small')
+  const other = guide()
   await vi.waitUntil(() => held!.length === 1)
   const answer = act()
   await vi.waitUntil(stored)
@@ -358,79 +332,59 @@ it.each(withPicture)(
 )
 
 it('starts no import from Storybook of which the task is refused, and leaves the canvas free for the next', async () => {
-  held = []
+  vi.spyOn(db, 'transaction').mockRejectedValueOnce(refused())
   const picks = { url: 'https://shop.test/', components: ['Button'] }
-  const starting = ask('POST', `/canvases/${canvas.id}/storybook/import`, picks)
-  await vi.waitUntil(() => held!.length === 1)
-  held[0]!(refused())
-  expect(await starting).toMatchObject(NOT_SAVED)
+  expect(await ask('POST', `/canvases/${canvas.id}/storybook/import`, picks)).toMatchObject(NOT_SAVED)
   expect(runningJobOn(canvas.id)).toBeUndefined()
   expect(await db.$count(t.storybookSources, eq(t.storybookSources.canvasId, canvas.id))).toBe(0)
 })
 
 it('answers a card and a deletion as done, though what the request saw of the canvas before is refused', async () => {
-  const refuseComment = async (other: Promise<unknown>) => {
+  const refuseGuide = async (other: Promise<unknown>) => {
     held![0]!(refused())
     held = undefined
     expect(await other).toMatchObject(NOT_SAVED)
   }
   held = []
-  const first = comment('Too small')
+  const first = guide()
   await vi.waitUntil(() => held!.length === 1)
   const charge = vi.mocked(allowance.consumeResidentTask).getMockImplementation()!
   vi.mocked(allowance.consumeResidentTask).mockImplementationOnce(async (userId) => {
-    await refuseComment(first)
+    await refuseGuide(first)
     return charge(userId)
   })
   expect((await ask('POST', `/canvases/${canvas.id}/cards`, { title: 'Welcome' })).status).toBe(200)
   expect(await db.$count(t.tasks, eq(t.tasks.canvasId, canvas.id))).toBe(1)
 
   held = []
-  const second = comment('Too large')
+  const second = guide()
   await vi.waitUntil(() => held!.length === 1)
   const deleted = transaction(async () => {
     restOn(canvas.id)
-    await refuseComment(second)
+    await refuseGuide(second)
     return actions.deleteCanvas(canvas.id)
   })
   expect(await deleted).toBe(true)
   expect(await db.$count(t.canvases, eq(t.canvases.id, canvas.id))).toBe(0)
 })
 
-it('does not answer that a card is there already, having given its own task back, when that one is refused', async () => {
-  const gate = () => {
-    let open = () => {}
-    const opened = new Promise<void>((resolve) => (open = resolve))
-    return { open, opened }
-  }
-  /* neither sees the other's card before both are charged */
-  const [charged, givesBack] = [gate(), gate()]
+it('queues a card once, and charges it once, when it is sent twice at the same time', async () => {
+  let open = () => {}
+  const bothCharged = new Promise<void>((resolve) => (open = resolve))
   const charge = vi.mocked(allowance.consumeResidentTask).getMockImplementation()!
-  const refund = vi.mocked(allowance.refundResidentTask).getMockImplementation()!
   vi.mocked(allowance.consumeResidentTask)
     .mockImplementationOnce(async (userId) => {
       const task = await charge(userId)
-      await charged.opened
+      await bothCharged
       return task
     })
-    .mockImplementationOnce((userId) => charge(userId).finally(charged.open))
-  const refunds = vi.mocked(allowance.refundResidentTask).mockClear()
-  refunds.mockImplementationOnce(async (...task) => {
-    await givesBack.opened
-    return refund(...task)
-  })
-
-  held = []
+    .mockImplementationOnce((userId) => charge(userId).finally(open))
   const send = (requestId: string) => ask('POST', `/canvases/${canvas.id}/cards`, { title: 'Welcome', requestId })
-  const answers = Promise.all([send('one'), send('two')])
-  await vi.waitUntil(() => refunds.mock.calls.length === 1)
-  expect(held).toHaveLength(1)
-  held[0]!(refused())
-  await onTheirWay(0)
-  givesBack.open()
-  expect(await answers).toMatchObject([NOT_SAVED, NOT_SAVED])
-  expect(await db.$count(t.tasks, eq(t.tasks.canvasId, canvas.id))).toBe(0)
-  await vi.waitUntil(async () => (await used()) === 0)
+  const answers = await Promise.all([send('one'), send('two')])
+  expect(new Set(answers.map(({ body }) => body.submission))).toEqual(new Set(['queue', 'existing']))
+  expect(answers[0]!.body.id).toBe(answers[1]!.body.id)
+  expect(await db.$count(t.tasks, eq(t.tasks.canvasId, canvas.id))).toBe(1)
+  expect(await used()).toBe(1)
 })
 
 it('keeps a page copy of which the rest is refused, and stores that later', async () => {
@@ -465,7 +419,7 @@ it('tells of a page copy though its frames cannot be read for the answer', async
   const from = home().id
   const loadPages = store.loadPages.bind(store)
   vi.spyOn(store, 'loadPages').mockImplementation(async (id, pages) => {
-    if (!pages?.includes(from)) throw new Error('the database is shutting down')
+    if (!pages?.includes(from)) throw refused()
     return loadPages(id, pages)
   })
   /* the page as a browser on an older bundle asks for it: with the HTML of every copy */

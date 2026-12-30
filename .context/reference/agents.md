@@ -15,7 +15,9 @@ page: [INDEX.md](INDEX.md).
   agents are `AgentRole`s with `custom: true`: a fixed handle (its role id and its only @mention
   spelling) and name (its presence identity), editable color, one-liner, instructions (up to 2,000
   characters) and reviewer flag, at most 20 per scope, in `custom_agents`. `scope` is `ws:<id>` or
-  `user:<id>` in both tables (migration 0057), mirrored in memory. A table keyed this way (agents, overrides, skills) is dropped in both `deleteWorkspace` and `purgeUserData`; `accountDeletion.test.ts` counts the drops. Instructions a team wrote (a
+  `user:<id>` in both tables. Both are read from Postgres each time a team is asked for, and a
+  change Postgres refuses answers 503 `not_saved`. A workspace's rows go with it (a foreign key),
+  a person's in `purgeUserData`. Instructions a team wrote (a
   custom agent's, a rewritten built-in's: `briefByTeam`) sit in the resident's system prompt inside
   `<role_instructions>`, under the shared rules. Every role lookup takes a `Roster`
   (`actions.canvasRoster` / `rosterFor` on the server, `useRoster` / `useCanvasRoster` in the
@@ -42,7 +44,7 @@ page: [INDEX.md](INDEX.md).
   `agentIdentity.test.ts`, `agentIdentity.server.test.ts`, the shared-name cases in `locate.fast.test.ts`.
 - Skills, the instructions a request asks for with `/handle`: [skills.md](skills.md).
 - Chat in the Agents tab (`src/components/AgentChat.tsx`, `src/lib/agentChat.ts`): under Recent
-  tasks, each composer prompt (a board card without a `kind`) and any feedback left on it is a
+  tasks, each composer prompt (a card without a `kind`) and any feedback left on it is a
   turn, oldest first, with the agent's answer under it: waiting, working, the run's closing words,
   or the failure reason. The answer renders as light markdown (`src/lib/markdown.ts`, `Markdown.tsx`: paragraphs,
   headings, lists, fenced code, bold, italic, inline code, http(s) and mailto: links; bare URLs stay text), built as React elements, never HTML. A finished resident run keeps those words on the cards and feedback it
@@ -77,40 +79,51 @@ page: [INDEX.md](INDEX.md).
   resolved agent comments and `save_decision` on both agent surfaces. Existing decisions and rules stay in
   place. Editors can delete individual decisions, which also dismisses pending suggestions that use them.
   The original comments, feedback and accepted rules stay intact.
+  Decisions and suggested rules (`decisions`, `memory_proposals`; `server/canvas/actions/memory.ts`) are never in memory:
+  a join and the distiller (`server/canvas/distill.ts`) read the newest 100 of each from Postgres
+  (`persist.readDecisions`, `persist.readProposals`). What a room hears of them while a join reads, the join sends after
+  `init` (`hearWhileReading` in `server/realtime/broadcast.ts`). A new decision is
+  stored with its operation; everything else at once, each in one transaction. A suggestion is not stored when one of
+  its decisions was deleted while the model was at work. Of two answers to a suggestion the first counts
+  (`persist.answerProposal`), and it stays open when its rule does not fit into the guide. Tests: `designMemory.test.ts`,
+  `roomJoin.test.ts`, `decisions.browser.test.ts`.
 
-- Tasks in memory (`server/canvas/actions/taskLog.ts`, `tasks` and `feedback` in `server/db/persist.ts`): a canvas's agent tasks
-  (status rows and board cards) and the feedback on them are in memory only while it is open. Boot reads none.
-  Callers of `server/canvas/actions.ts` reach them through async exports that read them first when they are not in
-  memory: `actions.tasks(canvasId)`, `actions.feedback(canvasId)`, `actions.task(canvasId, id)`, and every change
-  (`setAgentStatus`, `addQueuedCard`, `failCard`, `takeFeedbackFor`, …), so a caller can never see an empty board
-  because nothing loaded it; each opens the canvas first when it is not in memory (`store.open`, so a job or timer
-  that names a canvas left idle works too). The synchronous readers (`…Now`) stay inside `server/canvas/actions/`. A read takes a canvas's
-  newest 100 tasks, every card still on its board however old, and its newest 100 feedback. A canvas's opening
-  starts it too (`store.loadContent`, through `store.keepPerCanvas(actions.logsKeeper)` wired in `server/bootstrap.ts`; a
-  frame render, `renderableFrame`, does not), so a room join, an MCP or agent API call and a canvas route find them in
-  memory. A canvas's Memory decisions and proposals (`decisions`, `memory_proposals`) are kept the same way, by the
-  same keeper in `server/canvas/actions/logs.ts` with its newest 100 of each read when it opens (`persist.readMemoryLogs`), none at boot, and let go with
-  its tasks (`evictMemoryLogs`); `getDecisions` / `getProposals` read memory, on a
-  canvas that is open (the distiller holds its canvas through its model calls). From
-  then on a `set_status`, a card or a reply changes memory, and its row is stored as its operation commits. One made
-  by a job or a timer is an operation of its own that nobody waits for (`onTasks`, through `unattended`).
-  What memory gained before a read came back is kept, the same objects. `evictTasks` drops them once the canvas has
-  no page in memory, nothing holds or uses it, nobody asked for `CANVAS_IDLE_MS`, and no commit on the canvas is on
-  its way (`/healthz/store` counts the canvases with tasks in memory, `tasks`). What reads across canvases asks the
-  table instead: a task or feedback's canvas by id
-  (`persist.taskCanvasId`, `feedbackCanvasId`), Home's agents and open tasks for canvases not open (`agentWorkOf`,
-  through `tasks_canvas_idx (canvas_id, started_at)` and `tasks_open_idx`, unfinished tasks only), Live Activities
-  (`canvasesWithOpenTasks`, and `tasksOf`, which reads a closed canvas's without keeping them), the cards a boot
-  restarts and the canvases `wake` sweeps (`canvasesWithWaitingCards`, `canvasesWithWaitingFeedback`). Before any of
-  that, boot settles what the last process left half done in the table (`persist.settleInterruptedWork`): an open
-  status row closes, a job it ran fails, a claimed card pauses as failed, and feedback an agent had taken fails, all
-  retryable. Tests seed a canvas's tasks, decisions and proposals with `hydrateLogs`. Tests:
-  `tasksOnDemand.server.test.ts`, `canvasOnDemandAgents.server.test.ts` (decisions read again as a dropped canvas opens),
-  `workReplyPersist.test.ts`, `liveActivityDelivery.test.ts`, `approvalAutomations.test.ts` (a read after the tasks
-  were let go).
+- Agent tasks (`server/db/persist/tasks.ts`): status rows and cards, the work agents are given. They are never in memory. Whoever
+  looks at them reads Postgres, which opens no canvas (a job that goes on to use the canvas opens it itself): a joining room, an agent's run and Live Activities take a
+  canvas's newest 100 and every card not finished however old (`persist.readTasks`), Slack, Linear and an answer to a
+  task the one they name (`readTask`, `taskCanvasId`), Home each canvas's agents and open tasks (`readAgentWork`, through
+  `tasks_canvas_idx (canvas_id, started_at)` and `tasks_open_idx`), and `wake` the canvases with work waiting
+  (`canvasesWithWaitingCards`, `canvasesWithWaitingFeedback`). A row holds all a page shows: how far an import is, stored at
+  each step, and when the run a status belongs to began.
+- A change of tasks (`server/canvas/actions/tasks.ts`, `cards.ts`) names what it is about: an agent's open work, one task,
+  or the canvas's open cards. It reads those rows, decides in plain code what they become and stores that at once
+  (`persist.changeWork`), then tells the room. Changes of one agent's work go one after the other, and so do those of a
+  canvas's cards (Postgres advisory locks), since calls come side by side: a card gets one agent, and a prompt sent twice
+  one card. The embedded Postgres of the tests runs one transaction at a time and cannot show a mistake there. What a
+  frame write does to its agent's tasks (`recordFrameWork`: the task it starts, the frame it names) goes with that
+  write's commit, and is undone with it (`changeWorkWith`).
+  A change that got no answer is tried once more. It may have landed all the same: the next try asks Postgres about the
+  transaction of the last one (`Tried` in `persist.ts`), so a stop, a claim or a hand-off is done and told of once,
+  and the room is shown the task as it is by then. A
+  run's, a job's or a timer's change goes on being tried while Postgres does not take it (`untilDone`); a step of an
+  import is left out instead. Boot first settles what the last
+  process left half done (`persist.settleInterruptedWork`): an open status row closes, a job it ran fails,
+  a claimed card pauses as failed, and feedback an agent had taken fails, all retryable. Tests seed a canvas's tasks
+  with `storeTasks` (`tests/support/persistStandIn.ts`). Tests: `storedTasks.test.ts`, `presenceExpiry.test.ts`,
+  `taskFrames.test.ts`, `cardPrompt.test.ts`, `repoCards.test.ts`, `tasksOnDemand.server.test.ts`,
+  `liveActivityDelivery.test.ts`.
+
+- Feedback on a task (`server/canvas/actions/feedback.ts`, `server/db/persist/feedback.ts`): a person's reply to a
+  task or card. It is never in memory: a joining room reads the newest 100 (`persist.readFeedback`), and an agent's write
+  or run what waits for it (`readWaitingFeedback`). A change is stored before it is answered or told (`storeNow` in
+  `effects.ts`, as for comments), and a claim is one `UPDATE … WHERE`, so one agent gets it. A tool call whose write is
+  done answers also when the claim fails (`claimAfterWrite`): the feedback waits for the next call. A resident run tries a
+  claim again while Postgres does not take it, and starts once it does. Tests: `taskFeedback.test.ts`, `mcpReadOnlyFeedback.test.ts`,
+  `residentSignalRuns.test.ts`.
+
 - Outside agents lose their live status after a minute of silence. A frame edit by the same account and
   agent name on that canvas within ten minutes of last activity reopens the same task and restores its
-  status. Only a timeout qualifies, while the task stays in memory. Reads leave it closed and an explicit
+  status. Only a timeout qualifies, and none from before a restart. Reads leave it closed and an explicit
   clear cancels the return. Posting an inferred task's wording makes that task explicit.
   Frame actions call `recordFrameWork` in `server/canvas/actions/tasks.ts` once per write. It handles presence
   and task resumption before inferring a task for design work. Tests: `sharedToolHandlers.test.ts`,
@@ -138,7 +151,9 @@ page: [INDEX.md](INDEX.md).
   looked at what it changed before it finishes. For a single standalone prompt asking only for an answer,
   review or pause, a non-reviewer can call `finish_without_changes` with its reply after reads, status updates or
   reports to Doop. An attempted edit rules this out, even if it failed. Typing “stop” queues a
-  prompt like any other. The Stop button stops the actual card. Tests: `residentChecks.test.ts`, `stopCard.test.ts`.
+  prompt like any other. The Stop button stops the actual card: a run hears of each card that ends meanwhile from the canvas's
+  events (`watchCards` in `server/agents/resident.ts`), drops its model turn once all of its cards are over, and draws no repo card
+  stopped before its turn. Tests: `residentChecks.test.ts`, `stopCard.test.ts`, `stopRepoCard.test.ts`.
 - Shared tool shapes (`server/agents/agentToolShapes.ts`): every tool both MCP agents and the resident call takes its
   parameters from one zod shape, there or beside its handler (`COMPONENT_TOOLS`). `server/agents/mcp/tools/` registers it with
   its call context (`canvas_id`, `agent_name`); the resident keeps each one in `SHARED_PARAMETERS` (`server/agents/resident/toolSchemas.ts`, typed so a

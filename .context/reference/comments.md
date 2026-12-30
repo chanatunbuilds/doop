@@ -21,28 +21,23 @@ page: [INDEX.md](INDEX.md).
 - Blocked people (`server/workspaces/userBlocks.ts`): a comment or reply that mentions, or answers a thread of, someone who
   blocked its author is refused (403, over REST and MCP `reply_to_comment`), and the author's comments are left out
   of that person's email. How a block is made: Community safety in [accounts-and-billing.md](accounts-and-billing.md).
-- Comments in memory (`server/canvas/actions/commentLog.ts`, `persist.readComments`): a canvas's newest 100 comments are in memory while
-  the canvas is in use, never from boot. Callers of `server/canvas/actions.ts` use actions that read them
-  when they are not in memory: `actions.comments(canvasId)`, `actions.comment(id)` (which finds the canvas from the
-  comment's id in the table and opens it) and the changes (`addCanvasComment`, `addElementComment`, `replyToComment`,
-  `openThread`, `resolveComment`, `moveComment`, `retryComment`), all async. The synchronous readers stay inside
-  `server/canvas/actions/`, so no caller can see a canvas's comments as missing because it forgot to load them. The room join
-  reads them beside the page it opens on, so pins show as the canvas opens; `/api/comments/:id/*` finds the comment
-  while working out what the route loads (`commentRouteTarget`). Once read, posting, replying, moving and resolving
-  work on memory, stored and then broadcast as their operation commits. A resident sweep asks the table whether
-  the canvas has an open request for an agent (`loadAgentComments`) before reading them, so `wake()` over every
-  canvas a person can edit reads none for the rest; a run's own claimed comments are then settled in memory.
-  `evictIdleComments` drops a canvas's comments with the frame-HTML sweep once nobody has asked for them for
-  `CANVAS_IDLE_MS`, the canvas is idle (`store.isBusy`: no page in memory, nothing reading, holding or using it) and
-  no commit on it is on its way (`committing`, `server/db/writes/commitQueue.ts`). At boot one statement fails the requests an
-  agent had claimed and not finished, and the legacy selectors are read alone. `/healthz/store` counts the canvases with
-  comments in memory (`comments`). Tests: `commentsOnDemand.server.test.ts`, the cold read in
-  `commentHandBack.test.ts`.
+- Comments are kept only in Postgres: every read asks for them (`readComments`, the newest 100 of a canvas, `readComment`,
+  `readThread` and `readWaitingComments` in `server/db/persist/comments.ts`), and every change
+  (`server/canvas/actions/comments.ts`) is one guarded statement or transaction that answers the comments it changed,
+  stored before the room hears of them. So a request is claimed by one run only, an edit needs the `editedAt` its author
+  saw, a reply goes where its thread is when it is stored, and nothing is posted to a thread that was resolved or a canvas
+  that was deleted meanwhile. The room join
+  reads the comments with its other lists and holds back what the room hears of them until `init` is sent
+  (`hearWhileReading`, `server/realtime/broadcast.ts`). At boot one statement fails the requests an agent had claimed
+  and not finished.
+  Tests: `comments.test.ts`, `commentsAfterRestart.server.test.ts`, `roomJoin.test.ts`.
 - Comment anchors (`shared/comments.ts`): an element comment is `frameId` + `elementId` (the
   element's `data-doop-id`) + `snippet`; a frame comment is `frameId` + design-px `x`/`y` and no
   `elementId` (the Comment tool makes one on the frame's background, or from its name, which
-  outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. One whose element is gone keeps the
-  frame and snippet only and is listed without a pin. The browser still sends the runtime's
+  outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. An element comment also keeps the
+  point clicked: its pin sits there while the element has not moved, and when the live document has no such element
+  (it was deleted, or an agent or the design's own script wrote it again without its id). Only one stored without a
+  point is listed without a pin then (`elementCommentPosition`). The browser still sends the runtime's
   positional selector (plus `elementId` when the element already wears one, and always the
   point); the server stamps and stores the id. `frame/FrameComments.tsx` places pins by
   `doop:locate` on `[data-doop-id="…"]`. Comments stored before element ids carry their old
@@ -59,7 +54,7 @@ page: [INDEX.md](INDEX.md).
   `withoutMentions` so it cannot queue itself); a thread the agent answered itself gets no
   second reply from the summary. A question the agent needs answered first is
   `reply_to_comment` with `awaiting_answer`: when the run ends the request is handed back
-  (`actions.handBackComment`: unclaimed, no longer an agent item in memory and in its row, the thread open), so the
+  (`actions.handBackComment`: unclaimed, no longer an agent item, the thread open), so the
   person's `@mention` answer queues fresh work carrying the whole conversation. MCP agents have
   had the same two tools all along. Tests: `residentComments.test.ts`, `agentToolParity.test.ts`.
 - People in comments (`shared/personMentions.ts`, `server/canvas/canvasPeople.ts`, `src/components/MentionPicker.tsx`):
@@ -98,7 +93,8 @@ page: [INDEX.md](INDEX.md).
   re-anchors the root and its replies together and broadcasts each; a drop on the same anchor
   sends nothing, Esc mid-drag puts the pin back. A move the server was too busy for is sent again only
   while the thread is still where it was moved from. Tests: `commentMove.fast.test.ts`,
-  `canvasCommentsRoute.server.test.ts`, `elementIds.fast.test.ts`, the drag case in `drawingGeometry.browser.test.ts`.
+  `canvasCommentsRoute.server.test.ts`, `elementIds.fast.test.ts`, the drag case in `drawingGeometry.browser.test.ts`,
+  and for where a pin sits `elementCommentPosition.browser.test.ts`.
 
 ## Comment email
 

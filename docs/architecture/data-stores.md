@@ -128,9 +128,8 @@ The diagram shows logical relationships. Check the [schema](../../server/db/sche
 Boot loads no canvas: each loads its metadata when something opens it, and an idle one leaves memory again. An
 actor canvas's components and tokens are read from its actor the first time something needs them. The rest of a canvas stays in Postgres until something needs it. Activity lines are never held: they are read from Postgres when the Activity tab or Home's feed shows them.
 Frame HTML loads per page and is dropped after the page sits unused, a canvas's component revisions load when a write
-or a history read first needs them and go with its last page, its newest 100 comments load when it opens (or a comment
-route, tool or agent run reaches them) and go once it is idle, and its agent tasks, their feedback and its Memory
-decisions and proposals load the same way; Home and Live Activities read those of canvases not open from Postgres.
+or a history read first needs them and go with its last page. Its comments, agent tasks and cards, the feedback on them, Memory
+decisions and suggested rules are never held: they are read from Postgres each time.
 
 ## Frame HTML
 
@@ -177,18 +176,20 @@ comments, tasks and the rest.
 
 ## Retention
 
-| What                                | Rule                                                                                                 |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Frame versions                      | Newest 50 per frame                                                                                  |
-| Style guide versions                | Newest 50 per guide                                                                                  |
-| Component revisions                 | Newest 20 per component                                                                              |
-| Automation runs                     | Newest 100 finished runs per automation                                                              |
-| MCP OAuth tokens                    | Expired ones deleted daily, the newest per user and client kept                                      |
-| OAuth states, Live Activity tokens  | Deleted when expired                                                                                 |
-| Tasks, comments, activity, feedback | Never pruned in Postgres; memory keeps the newest 100 comments, tasks and feedback of an open canvas |
-| Uploads                             | Never deleted                                                                                        |
+| What                                | Rule                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| Frame versions                      | Newest 50 per frame                                                       |
+| Style guide versions                | Newest 50 per guide                                                       |
+| Component revisions                 | Newest 20 per component                                                   |
+| Automation runs                     | Newest 100 finished runs per automation                                   |
+| MCP OAuth tokens                    | Expired ones deleted daily, the newest per user and client kept           |
+| OAuth states, Live Activity tokens  | Deleted when expired                                                      |
+| Tasks, comments, activity, feedback | Never pruned in Postgres; memory keeps the newest cards of an open canvas |
+| Uploads                             | Never deleted                                                             |
 
-Deleting a canvas removes its rows, thumbnails and actor; its uploads stay. Deleting an account deletes the canvases
-only it could reach and takes it off shared ones; its uploads and some per-person rows stay.
+Deleting a canvas removes its rows (its GitHub connections and sync keys with them), thumbnails and actor; its
+uploads stay. Deleting an account deletes the canvases
+only it could reach, takes it off shared ones and removes what is its alone (keys, connections, webhooks,
+automations, preferences); its uploads stay.
 
 Tables are defined in the drizzle schema under `server/db/`.

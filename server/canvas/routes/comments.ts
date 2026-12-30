@@ -12,6 +12,7 @@ import { provided, refuse, routesOn } from '../../http/apiRoute.ts'
 import { readCommentPeople, checkCommentRecipients, threadAuthorIds } from '../canvasPeople.ts'
 import { runCanvasWrite } from '../canvasWrites.ts'
 import { charged } from '../../workspaces/chargedWork.ts'
+import * as persist from '../../db/persist.ts'
 import { keep } from '../../db/writes/journal.ts'
 import { loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
 import { admitTo, canvas, frame } from '../../http/middleware/gates.ts'
@@ -19,7 +20,7 @@ import { admitTo, canvas, frame } from '../../http/middleware/gates.ts'
 /** The comment in the path, for a caller whose role on its canvas allows `need`. */
 const comment = (need: CanvasRole) => ({
   admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
-    const found = await actions.comment(req.params.id)
+    const found = await persist.readComment(req.params.id)
     if (!found) return refuse(404, 'comment not found')
     const admitted = await admitTo(req, res, found.canvasId, need)
     return admitted && { ...admitted, comment: found }
@@ -43,7 +44,7 @@ async function post(
   const mentions = await checkCommentRecipients(canvas, text, user.id, { thread, picked })
   if (mentions === 'blocked') return refuse(403, 'This interaction is unavailable.')
   if (mentions === 'unavailable') return refuse(503, 'Could not check who this comment reaches. Try again.')
-  if (!mentionedRole(mentions.roleText, actions.canvasRoster(canvas.id))) return write(mentions)
+  if (!mentionedRole(mentions.roleText, await actions.canvasRoster(canvas.id))) return write(mentions)
   if (!(await canEditCanvas(user.id, canvas)))
     return refuse(403, 'asking an agent to change the canvas needs edit access')
   return charged(user.id, () => write(mentions))
@@ -99,10 +100,10 @@ export function mountCommentRoutes(app: express.Express): void {
     return posted ?? refuse(409, 'thread resolved meanwhile')
   })
 
-  on('PATCH /api/comments/:id', ownComment, async ({ comment, canvas, body: { text, editedAt }, user }) => {
+  on('PATCH /api/comments/:id', ownComment, async ({ comment, canvas, body: { text, editedAt } }) => {
     const named = comment.text.includes('@') || text.includes('@')
-    const people = named ? await readCommentPeople(canvas, threadAuthorIds(comment)) : []
-    const edited = actions.editComment(comment, user.id, text, editedAt, people)
+    const people = named ? await readCommentPeople(canvas, await threadAuthorIds(comment)) : []
+    const edited = await actions.editComment(comment, text, editedAt, people)
     return typeof edited === 'string' ? refuse(409, edited) : edited
   })
 

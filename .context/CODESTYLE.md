@@ -3,6 +3,12 @@
 What lint, the formatter and the hooks enforce is named here only so you write it right the first time; the rest is
 yours to follow.
 
+## Comments
+
+Briefly explain a constraint, decision or failure mode only when a reader could easily miss it.
+Skip implementation summaries, feature lists, repeated constants and change history. Prefer tests
+for behavior. Keep tooling directives and required documentation.
+
 ## Formatting
 
 oxfmt (`.oxfmtrc.jsonc`): no semicolons, single quotes, print width 120, trailing commas. `bun run format` writes,
@@ -44,6 +50,13 @@ oxfmt (`.oxfmtrc.jsonc`): no semicolons, single quotes, print width 120, trailin
 `bun run knip` fails on a file nothing imports, an export nothing outside its module uses, and an unused or missing
 dependency. Delete what it finds. What it can't see, or is kept on purpose, goes in `knip.jsonc` with its reason, or
 gets a `@public` JSDoc tag saying why.
+
+## Replacing code
+
+- A change removes what it replaces, in the same PR: the old path, its flag, its tests and its docs. What an older
+  server or stored data still needs stays, with a comment on when it can go.
+- A `refactor` PR gives its product code lines added and removed (no tests, docs or generated files) in the description,
+  and says why if they grew.
 
 ## Isolated functions
 
