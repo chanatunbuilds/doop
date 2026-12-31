@@ -1,10 +1,15 @@
+import { isRecord } from './isRecord.ts'
 import type { Canvas, CanvasPageInfo, Frame } from './types.ts'
 
 export function canvasPages(canvas: Pick<Canvas, 'id' | 'pages'>): CanvasPageInfo[] {
   return canvas.pages?.length ? canvas.pages : [{ id: `${canvas.id}:page1`, name: 'Page 1' }]
 }
 
-export function framePageId(canvas: Pick<Canvas, 'id' | 'pages'>, frame: Frame): string {
+export function hasPage(canvas: Pick<Canvas, 'id' | 'pages'>, pageId: string): boolean {
+  return canvasPages(canvas).some((page) => page.id === pageId)
+}
+
+export function framePageId(canvas: Pick<Canvas, 'id' | 'pages'>, frame: Pick<Frame, 'pageId'>): string {
   return frame.pageId ?? canvasPages(canvas)[0]!.id
 }
 
@@ -46,7 +51,8 @@ export function copyPageName(name: string, taken: readonly string[]): string {
   const used = new Set(taken)
   for (let n = 1; ; n++) {
     const suffix = n === 1 ? ' copy' : ` copy ${n}`
-    const candidate = `${name.slice(0, MAX_PAGE_NAME - suffix.length).trimEnd()}${suffix}`
+    const prefix = name.slice(0, MAX_PAGE_NAME - suffix.length).replace(/\p{Surrogate}$/u, '')
+    const candidate = `${prefix.trimEnd()}${suffix}`
     if (!used.has(candidate)) return candidate
   }
 }
@@ -55,7 +61,7 @@ export function samePages(a: unknown, b: CanvasPageInfo[]): boolean {
   return (
     Array.isArray(a) &&
     a.length === b.length &&
-    a.every((page, i) => page?.id === b[i]!.id && page?.name === b[i]!.name)
+    a.every((page, i) => isRecord(page) && page.id === b[i]!.id && page.name === b[i]!.name)
   )
 }
 

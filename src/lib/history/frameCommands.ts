@@ -2,15 +2,26 @@ import { elementIdSelector } from '../../../shared/elementId'
 import type { StackWrite } from '../../../shared/frameStack'
 import { canvasPages } from '../../../shared/pages'
 import type { Frame } from '../../../shared/types'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { remapFrameTargets } from '../../../shared/prototype'
 import { discardCopies, relinkCopies } from '../copiedFrames'
 import { t } from '../i18n'
 import { editorSession } from '../editorSession'
+import { saveElement, type FrameElement } from '../elementSaves'
 import { requestFrame } from '../frameBridge'
-import { clearElementId, elementIdAt, elementName, setElementName } from '../layers'
+import {
+  clearElementId,
+  elementIdAt,
+  elementName,
+  rewriteElement,
+  sameBody,
+  sameText,
+  setElementName,
+  stampElement,
+} from '../layers'
 import { useStore } from '../store'
-import { loadFramePages } from '../ws'
+import { tellEditFailed } from '../tellEditFailed'
+import { loadFramePages, rereadFrame } from '../ws'
 import {
   isConflict,
   type Command,
@@ -85,7 +96,9 @@ export async function saveStack(canvasId: string, before: StackWrite[], after: S
 function remapId(oldId: string, newId: string) {
   const visit = (e: Entry) => {
     if (e.type === 'group' || e.type === 'transfer') e.entries.forEach(visit)
-    else if (e.type === 'stack') {
+    else if (e.type === 'sections') {
+      for (const frame of e.frames) if (frame.id === oldId) frame.id = newId
+    } else if (e.type === 'stack') {
       for (const w of [...e.before, ...e.after]) if (w.id === oldId) w.id = newId
     } else if (e.type !== 'pages' && e.type !== 'guide' && e.type !== 'page-background' && e.frameId === oldId)
       e.frameId = newId
@@ -102,6 +115,10 @@ export function relinkHistory(ids: ReadonlyMap<string, string>) {
       for (const patch of [e.before, e.after]) {
         if (patch.html) patch.html = remapFrameTargets(patch.html, ids)
       }
+    } else if (e.type === 'element' && recreated.has(e.frameId)) {
+      e.before = remapFrameTargets(e.before, ids)
+      e.after = remapFrameTargets(e.after, ids)
+      if (e.named) e.named = { ...e.named, html: remapFrameTargets(e.named.html, ids) }
     } else if ((e.type === 'create' || e.type === 'delete') && recreated.has(e.frameId)) {
       e.snapshot.html = remapFrameTargets(e.snapshot.html, ids)
     }
@@ -110,12 +127,15 @@ export function relinkHistory(ids: ReadonlyMap<string, string>) {
   for (const entry of [...undo, ...redo]) visit(entry)
 }
 
-function createFromSnapshot(e: { snapshot: Snapshot }) {
+function createFromSnapshot(e: { snapshot: Snapshot }, requiredPage?: string) {
   const { canvasId, ...rest } = e.snapshot
   const canvas = useStore.getState().canvas
   if (!canvas || canvas.id !== canvasId) throw new Error('ClientCanvas changed')
   const pages = canvasPages(canvas)
-  if (!rest.pageId || !pages.some((p) => p.id === rest.pageId)) rest.pageId = pages[0]!.id
+  if (requiredPage) {
+    if (!pages.some((p) => p.id === requiredPage)) throw new ApiError(409, t('stage.sectionConflict'))
+    rest.pageId = requiredPage
+  } else if (!rest.pageId || !pages.some((p) => p.id === rest.pageId)) rest.pageId = pages[0]!.id
   return api.createFrame(canvasId, rest)
 }
 
@@ -128,18 +148,24 @@ function acceptFrame(e: Command<'create' | 'delete'>, f: Frame) {
   e.version = f.updatedAt
 }
 
-export async function recreateReplacements(entries: Command<'create' | 'delete'>[], replacement: Replacement) {
+export async function recreateReplacements(
+  entries: Command<'create' | 'delete'>[],
+  replacement: Replacement,
+  beforeAccept: (created: Frame[]) => Promise<void>,
+) {
   const session = editorSession()
   const copies: { sourceId: string; frame: Frame; entry: Command<'create' | 'delete'> }[] = []
   try {
     for (const entry of entries) {
-      const frame = await createFromSnapshot(entry)
+      const frame = await createFromSnapshot(entry, replacement.paste?.pageId)
       copies.push({ entry, sourceId: entry.frameId, frame })
       if (session.disposed) throw new Error('ClientCanvas changed')
     }
     const { ids, saved, failed } = await relinkCopies(copies)
     for (const copy of copies) copy.frame = saved.get(copy.frame.id) ?? copy.frame
     if (failed || session.disposed) throw new Error(t('inspector.saveFailed'))
+    await beforeAccept(copies.map((copy) => copy.frame))
+    if (session.disposed) return
     for (const { entry, frame } of copies) {
       acceptFrame(entry, frame)
       entry.snapshot.html = frame.html
@@ -164,6 +190,41 @@ export async function applyStack(e: Command<'stack'>, direction: Direction) {
   const forward = direction === 'redo'
   if (useStore.getState().canvas?.id !== e.canvasId) throw new Error('ClientCanvas changed')
   await saveStack(e.canvasId, forward ? e.before : e.after, forward ? e.after : e.before)
+}
+
+/** One element says again what it said before the step, or after it. Only while it says what the step left there: where
+ *  somebody has changed or removed it since, nothing is written and the step is over. */
+export async function applyElement(e: Command<'element'>, direction: Direction) {
+  const session = editorSession()
+  const { frameId, elementId, named } = e
+  const [was, html] = direction === 'redo' ? [e.before, e.after] : [e.after, e.before]
+  await loadFramePages([frameId])
+  const frame = useStore.getState().canvas?.frames.find(({ id }) => id === frameId)
+  if (session.disposed || !frame) return null
+
+  const element: FrameElement = { frameId, id: elementId }
+  let source = frame.html
+  if (named && elementIdAt(source, elementIdSelector(elementId)) === null && sameBody(source, named.html)) {
+    source = stampElement(source, named.selector, elementId) ?? source
+    element.unnamed = { selector: named.selector, version: frame.updatedAt }
+  }
+  const change = rewriteElement(source, elementId, html)
+  if (typeof change === 'string' || !sameText(change.before, was)) return changedSince(direction, frameId)
+  useStore.getState().patchFrameLocal(frameId, { html: change.html })
+  try {
+    await saveElement(element, { html, was })
+  } catch (error) {
+    if (session.disposed) return null
+    rereadFrame(frameId)
+    if (!isConflict(error)) throw error
+    return changedSince(direction, frameId)
+  }
+  return e
+}
+
+function changedSince(direction: Direction, frameId: string) {
+  tellEditFailed(t(direction === 'undo' ? 'stage.undoTextChanged' : 'stage.redoTextChanged'), { frameId })
+  return null
 }
 
 export async function applyLayerName(e: Command<'layer-name'>, direction: Direction) {
@@ -224,7 +285,7 @@ export async function applyUpdate(e: Command<'update'>, direction: Direction, gu
     const current = s.canvas?.frames.find((f) => f.id === e.frameId)
     const newer = (than: Frame | undefined) => !!current && !!than && current.updatedAt > than.updatedAt
     if (remote?.id === e.frameId) {
-      if (!newer(remote)) s.upsertFrame(remote)
+      if (!newer(remote)) s.upsertFrame(remote, { theirs: true })
     } else if (!newer(frame)) s.patchFrameLocal(e.frameId, rollback)
     throw err
   }
@@ -234,9 +295,20 @@ export async function applyUpdate(e: Command<'update'>, direction: Direction, gu
 export async function applyExistence(e: Command<'create' | 'delete'>, direction: Direction, guarded: boolean) {
   const session = editorSession()
   if ((e.type === 'create') === (direction === 'redo')) {
+    /* deleted by someone else before undo could read it: there is nothing to make again */
+    if (e.type === 'create' && e.unread) return e
     const frame = await createFromSnapshot(e)
     if (!session.disposed) acceptFrame(e, frame)
   } else {
+    if (e.type === 'create' && e.unread) {
+      await loadFramePages([e.frameId])
+      if (session.disposed) return e
+      const frame = useStore.getState().canvas?.frames.find((f) => f.id === e.frameId)
+      if (frame) {
+        e.snapshot = { ...e.snapshot, html: frame.html }
+        e.unread = false
+      }
+    }
     const expected = expectedVersion(e, guarded)
     await (expected === undefined ? api.deleteFrame(e.frameId) : api.deleteFrame(e.frameId, expected))
     if (!session.disposed) useStore.getState().removeFrame(e.frameId)

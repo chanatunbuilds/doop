@@ -1,47 +1,34 @@
-import { activityOf, saveActivity } from './support/activityLog.ts'
+import { activityOf } from './support/persistStandIn.ts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types.ts'
+import { sectionAction } from '../shared/prototype.ts'
 
 /* persist mocked: the copies here are either in memory (a canvas the server keeps itself) or
    committed by the actor, so the page copy has nothing to store */
-vi.mock('../server/db/persist.ts', () => ({
-  writeCanvasAccess: async () => ({ linkClosed: false }),
-  noteActorSettings: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  adoptActorFrame: () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveTask: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
   openActorFrames: async (_canvasId: string, known: { id: string }[]) => ({
     frames: [],
     held: known.map((frame) => frame.id),
     aligned: true,
   }),
-  savePageCopy: async () => {},
 }))
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const { actors } = await import('../server/actorClient.ts')
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvasWrites.ts')
-const { recover } = await import('../server/actorHost.ts')
+const { actors } = await import('../server/canvas/actor/actorClient.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const settings = await import('../server/canvas/canvasSettings.ts')
+const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
+const { recover } = await import('../server/canvas/actor/actorHost.ts')
 const { seedFromMemory } = await import('./support/actorSeed.ts')
-const { PageCopyRefusedError } = await import('../server/actorHostCommands.ts')
-const { isActorCanvas } = await import('../server/actorFrames.ts')
-const { restingHtml } = await import('../server/frameRest.ts')
-const { runOperation } = await import('../server/workBudget.ts')
+const { PageCopyRefusedError } = await import('../server/canvas/actor/actorHostCommands.ts')
+const { isActorCanvas } = await import('../server/canvas/actor/actorFrames.ts')
+const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { runOperation } = await import('../server/canvas/workBudget.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
-/* Copying a page of a canvas kept in an actor (server/actorHostCommands.ts `copy-page`):
+/* Copying a page of a canvas kept in an actor (server/canvas/actor/actorHostCommands.ts `copy-page`):
    the frames are copied by the actor in one commit, the page joins the server's list as that
    commit is applied. Held against the same copy on a canvas the server writes itself. Against
    the local actor runtime
@@ -64,7 +51,16 @@ function makeCanvas(name: string): Made {
   return runOperation('test setup', canvasId, () => {
     const other = actions.createCanvasPage(canvasId, 'Later', ada)!.page
     const elsewhere = actions.createFrame(canvasId, { name: 'Elsewhere', pageId: other.id, html: '<p>Far</p>' }, ada)!
-    const detail = actions.createFrame(canvasId, { name: 'Detail', pageId, html: '<main>Detail</main>' }, ada)!
+    const section = { id: 'shop', name: 'Shop', x: 0, y: 0, width: 500, height: 500 }
+    actions.setSections(canvasId, pageId, [section], ada)
+    actions.setSections(canvasId, other.id, [section], ada)
+    const link = (pageId: string) =>
+      `<a data-doop-action="${sectionAction({ pageId, sectionId: section.id })}">Shop</a>`
+    const detail = actions.createFrame(
+      canvasId,
+      { name: 'Detail', pageId, html: `<main>${link(pageId)}${link(other.id)}</main>` },
+      ada,
+    )!
     const home = actions.createFrame(
       canvasId,
       {
@@ -74,9 +70,9 @@ function makeCanvas(name: string): Made {
       },
       ada,
     )!
-    store.setFlowStart(canvasId, pageId, home.id)
-    store.setPageBackground(canvasId, pageId, '#112233')
-    store.setGuide(canvasId, { id: `guide-${canvasId}`, pageId, axis: 'v', at: 120 })
+    settings.setFlowStart(canvasId, pageId, home.id)
+    settings.setPageBackground(canvasId, pageId, '#112233')
+    settings.setGuide(canvasId, { id: `guide-${canvasId}`, pageId, axis: 'v', at: 120 })
     return { canvasId, pageId, otherPageId: other.id, home: home.id, detail: detail.id, elsewhere: elsewhere.id }
   })
 }
@@ -129,6 +125,13 @@ describe.skipIf(!ACTORS)('copying a page of a canvas kept in an actor', { timeou
     const sentBefore = sent.length
     const copies = { local: await duplicate(local), actor: await duplicate(claimed) }
     expect(copies.actor).toBeDefined()
+    for (const copy of [copies.local!, copies.actor!]) {
+      expect(copy.page.sections).toEqual(copy.source.sections)
+      const detail = copy.frames.find((frame) => frame.name === 'Detail')!
+      expect(detail.html).toContain(sectionAction({ pageId: copy.page.id, sectionId: 'shop' }))
+      expect(detail.html).toContain(sectionAction({ pageId: copy.pages.at(-1)!.id, sectionId: 'shop' }))
+      expect(detail.html).not.toContain(sectionAction({ pageId: copy.source.id, sectionId: 'shop' }))
+    }
     const shapes = { local: shapeOf(local, copies.local!), actor: shapeOf(claimed, copies.actor!) }
     expect(shapes.actor).toEqual(shapes.local)
     expect(shapes.actor).toEqual({

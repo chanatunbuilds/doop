@@ -8,37 +8,19 @@ import { ActorCommandStore } from '../actors/actorCommandStore.ts'
 import { ActorDefinitions } from '../actors/actorDefinitions.ts'
 import { UnrenderableFrameError } from '../actors/actorWriteStore.ts'
 import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
+import { filedVersions } from './support/persistStandIn.ts'
 
-/* the recorded versions design history would read (persist.getFrameVersion), by id */
-const VERSIONS = vi.hoisted(() => new Map<string, { html: string; width: number; height: number; savedBy: string }>())
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  getFrameVersion: async (_frameId: string, versionId: string) => VERSIONS.get(versionId),
-}))
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
-
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvasWrites.ts')
-const { createComponentFromHtml } = await import('../server/componentActions.ts')
-const { restingHtml } = await import('../server/frameRest.ts')
-const { frameMetaError } = await import('../server/pageTools.ts')
-const { dryRunSettingsFor } = await import('../server/actorDryRun.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { frameMetaError } = await import('../server/canvas/pageTools.ts')
+const { dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { checkFrameMetaCommand, runFrameMetaCommand } = await import('../shared/frameMetaCommands.ts')
 const { checkCommandObject, InvalidCommandError } = await import('../shared/frameCommands.ts')
 const { normalizeFrameFields } = await import('../shared/frameFields.ts')
@@ -167,7 +149,7 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
   let second: string
 
   beforeAll(async () => {
-    createComponentFromHtml(canvas.id, { name: 'Badge', html: BADGE, css: '.badge { padding: 4px }' }, human)
+    await createComponentFromHtml(canvas.id, { name: 'Badge', html: BADGE, css: '.badge { padding: 4px }' }, human)
     screen = actions.createFrame(
       canvas.id,
       { name: 'Screen', html: page('<main><h1>Hi</h1><doop-use component="Badge" label="One"></doop-use></main>') },
@@ -266,6 +248,63 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
       )
       expect(run.server).toBeUndefined()
       expect(run.actor).toEqual({ ok: false, missing: true })
+    })
+  })
+
+  describe('move-frames', () => {
+    it('moves a whole section without changing frame content or sign-off', async () => {
+      const pageId = pageIds()[0]!
+      const one = actions.createFrame(canvas.id, { name: 'A', x: 10, y: 20 }, human)!
+      const two = actions.createFrame(canvas.id, { name: 'B', x: 100, y: 20 }, human)!
+      actions.setFrameApproval(one.id, true, ada)
+      const frames = [
+        { id: one.id, before: { x: 10, y: 20 }, after: { x: 5, y: 50, name: 'ignored' } },
+        { id: two.id, before: { x: 100, y: 20 }, after: { x: 95, y: 50 } },
+      ]
+      const run = await bothHosts(
+        { type: 'move-frames', pageId, frames, by: human.name },
+        { type: 'move-frames', pageId, frames, sections: [], actor: human },
+      )
+      expect(run.server).toMatchObject([
+        { id: one.id, x: 5, y: 50, name: 'A', approval: { status: 'ready_for_dev' } },
+        { id: two.id, x: 95, y: 50 },
+      ])
+      expectSameFrames(run.actor, [one.id, two.id])
+    })
+
+    it('rolls back local frame placement if the section cannot be written', async () => {
+      const frame = actions.createFrame(canvas.id, { name: 'Cart', x: 1, y: 2 }, human)!
+      vi.spyOn(store, 'setSections').mockImplementationOnce(() => {
+        throw new Error('page write failed')
+      })
+      const move = { id: frame.id, before: { x: 1, y: 2 }, after: { x: 10, y: 20 } }
+      await expect(
+        runCanvasWrite(canvas.id, {
+          type: 'move-frames',
+          pageId: pageIds()[0]!,
+          frames: [move],
+          sections: [],
+          actor: human,
+        }),
+      ).rejects.toThrow('page write failed')
+      expect(frameOf(frame.id)).toMatchObject(move.before)
+    })
+
+    it('refuses the whole group when a peer has moved one screen', async () => {
+      const pageId = pageIds()[0]!
+      const a = actions.createFrame(canvas.id, { name: 'First', x: 0, y: 0 }, human)!
+      const b = actions.createFrame(canvas.id, { name: 'Last', x: 100, y: 0 }, human)!
+      const frames = [
+        { id: a.id, before: { x: 0, y: 0 }, after: { x: 10, y: 0 } },
+        { id: b.id, before: { x: 100, y: 1 }, after: { x: 110, y: 0 } },
+      ]
+      const run = await bothHosts(
+        { type: 'move-frames', pageId, frames, by: human.name },
+        { type: 'move-frames', pageId, frames, sections: [], actor: human },
+      )
+      expect(run.server).toBeUndefined()
+      expect(run.actor).toEqual({ ok: false, missing: true })
+      expect(frameOf(a.id).x).toBe(0)
     })
   })
 
@@ -420,6 +459,22 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
       expect(again.server).toMatchObject({ id: server.id })
     })
 
+    it('stamps nothing into a frame that has moved past the version it is asked for', async () => {
+      const { html, updatedAt } = frameOf(screen)
+      const stamp = {
+        type: 'stamp-element-id' as const,
+        frameId: screen,
+        selector: 'body > main',
+        by: 'Ada',
+        elementId: 'opened',
+        ifUpdatedAt: updatedAt - 1,
+      }
+      const run = await bothHosts({ ...stamp, streaming: false }, stamp)
+      expect(run.server).toBeInstanceOf(FrameVersionConflict)
+      expect(run.actor).toMatchObject({ ok: false, conflict: { id: screen, updatedAt } })
+      expect(frameOf(screen).html).toBe(html)
+    })
+
     it('refuses a selector that names nothing, or not the element described', async () => {
       const nowhere = await bothHosts(
         {
@@ -488,10 +543,20 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
         actor: human,
       })
       const scratch = (prepared as Frame).id
-      VERSIONS.set('v1', { html: restingHtml(frameOf(scratch).html, defs()), width: 900, height: 700, savedBy: 'Ada' })
+      const version = { html: restingHtml(frameOf(scratch).html, defs()), width: 900, height: 700 }
+      /* a deleted frame's version too: the frame is what is missing below */
+      for (const frameId of [screen, 'gone'])
+        filedVersions.push({
+          ...version,
+          id: 'v1',
+          frameId,
+          canvasId: canvas.id,
+          savedBy: 'Ada',
+          savedAt: 1,
+          htmlBytes: version.html.length,
+        })
       await runCanvasWrite(canvas.id, { type: 'delete-frame', frameId: scratch, actor: human })
       actions.setFrameApproval(screen, true, ada)
-      const version = { html: VERSIONS.get('v1')!.html, width: 900, height: 700 }
       const run = await bothHosts(
         { type: 'restore-version', frameId: screen, version, by: human.name },
         { type: 'restore-version', frameId: screen, versionId: 'v1', actor: human },
@@ -521,11 +586,8 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
 
   describe('delete-frame', () => {
     it('deletes a frame, and releases the main it held', async () => {
-      const chip = createComponentFromHtml(
-        canvas.id,
-        { name: 'Chip', html: '<i class="chip">Chip</i>' },
-        human,
-      ).component
+      const chip = (await createComponentFromHtml(canvas.id, { name: 'Chip', html: '<i class="chip">Chip</i>' }, human))
+        .component
       const mains = chip.mainFrameId!
       const run = await bothHosts(
         { type: 'delete-frame', frameId: mains, by: human.name },
@@ -543,7 +605,8 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
     })
 
     it('moves a main the deleted frame held to another frame still carrying its marker', async () => {
-      const tag = createComponentFromHtml(canvas.id, { name: 'Tag', html: '<u class="tag">Tag</u>' }, human).component
+      const tag = (await createComponentFromHtml(canvas.id, { name: 'Tag', html: '<u class="tag">Tag</u>' }, human))
+        .component
       const mains = tag.mainFrameId!
       /* a frame that carries the main's marker too (as a pasted copy of the main would) */
       const holder = actions.createFrame(canvas.id, { name: 'Holder', html: page('<p>Holder</p>') }, human)!.id
@@ -583,6 +646,10 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
     ['a patch with a field of the wrong kind', { type: 'frame-meta', frameId: 'f', patch: { x: '1' }, by: 'Ada' }],
     ['a place that is not finite', { type: 'restack-frames', frames: [{ id: 'f', z: Infinity }], by: 'Ada' }],
     ['places that are not a list', { type: 'restack-frames', frames: {}, by: 'Ada' }],
+    [
+      'a move missing the starting point',
+      { type: 'move-frames', pageId: 'a', frames: [{ id: 'f', after: { x: 0, y: 1 } }], by: 'Ada' },
+    ],
     ['a sign-off without a person', { type: 'set-approval', frameId: 'f', ready: true, by: 'Ada' }],
     [
       'an agent’s sign-off of an unknown status',
@@ -602,7 +669,7 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
     ],
     [
       'a selector longer than a stamp reads',
-      { type: 'stamp-element-ids', frameId: 'f', selectors: ['b'.repeat(1001)], streaming: false },
+      { type: 'stamp-element-ids', frameId: 'f', selectors: ['b'.repeat(20_001)], streaming: false },
     ],
     [
       'ids that are not one per selector',

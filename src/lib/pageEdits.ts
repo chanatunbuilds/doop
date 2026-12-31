@@ -1,9 +1,11 @@
+import { installSavedPages } from './sectionEdits'
 import { beginMutation } from './editorMutation'
 import type { ClientCanvas, CanvasPageInfo } from '../../shared/types'
 import { canvasPages, framePageId, samePages } from '../../shared/pages'
 import { stackOf } from '../../shared/frameStack'
 import { api, ApiError } from './api'
 import { useStore } from './store'
+import { upsertRoomFrame } from './ws'
 import { pageBackground } from '../../shared/pageBackground'
 import { guidesLeaving, recordPageBackground, recordPageCopy, recordPages, recordUpdates } from './history'
 
@@ -24,7 +26,7 @@ export function savePages(canvas: ClientCanvas, next: CanvasPageInfo[], selectId
       recordPages(canvas.id, expected, saved, activeBefore, activeAfter, leaving)
       // A newer broadcast can arrive before this HTTP response.
       if (!samePages(canvasPages(state.canvas), expected) && !samePages(canvasPages(state.canvas), saved)) return
-      state.setPages(saved, canvas.id)
+      installSavedPages(canvas.id, saved)
       if (selectId) state.setActivePage(selectId)
     } catch (error) {
       if (!mutation.current()) return
@@ -34,7 +36,7 @@ export function savePages(canvas: ClientCanvas, next: CanvasPageInfo[], selectId
         const current = await api.getCanvas(canvas.id)
         const state = useStore.getState()
         if (mutation.current() && state.canvas && samePages(canvasPages(state.canvas), beforeRefresh)) {
-          state.setPages(canvasPages(current), canvas.id)
+          installSavedPages(canvas.id, canvasPages(current), beforeRefresh)
         }
       }
       throw error
@@ -59,10 +61,12 @@ export function duplicatePage(canvas: ClientCanvas, pageId: string) {
     recordPageCopy(canvas.id, expected, after, activeBefore, copy.page.id, copy.frames)
     /* the broadcast usually lands first; a page list or frame that already
        moved on past this response is left alone */
-    if (samePages(canvasPages(state.canvas), expected)) state.setPages(copy.pages, canvas.id)
+    if (samePages(canvasPages(state.canvas), expected)) installSavedPages(canvas.id, copy.pages)
     for (const frame of copy.frames) {
       const local = state.canvas.frames.find((f) => f.id === frame.id)
-      if (!local || local.updatedAt < frame.updatedAt) state.upsertFrame(frame)
+      if (local && local.updatedAt >= frame.updatedAt) continue
+      if (frame.html === undefined) upsertRoomFrame(frame)
+      else state.upsertFrame(frame)
     }
     useStore.getState().setActivePage(copy.page.id)
   })()

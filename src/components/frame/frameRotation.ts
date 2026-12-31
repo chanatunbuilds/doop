@@ -2,6 +2,7 @@ import { pointerAngle, rotatedBy } from '../../../shared/frameRotation'
 import { framePageId } from '../../../shared/pages'
 import type { Frame } from '../../../shared/types'
 import { recordUpdate } from '../../lib/history'
+import { beginFrameSectionDrag } from '../../lib/sectionEdits'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { resolvePointerAction } from '../../lib/tools'
 import { isTemporaryFrame } from './frameDuplicate'
@@ -14,7 +15,7 @@ interface RotationOptions {
   setDragging: (dragging: boolean) => void
   sendDrag: SendDrag
   clearHover: () => void
-  closePopovers: () => void
+  dropPick: () => void
 }
 
 /** A press on a rotate zone outside a corner: the frame turns about its
@@ -22,7 +23,7 @@ interface RotationOptions {
  *  once on release as one undo step. Esc puts the frame back. */
 export function startFrameRotation(
   e: React.PointerEvent<HTMLDivElement>,
-  { frame, surfaceRef, setDragging, sendDrag, clearHover, closePopovers }: RotationOptions,
+  { frame, surfaceRef, setDragging, sendDrag, clearHover, dropPick }: RotationOptions,
 ) {
   const s = useStore.getState()
   const action = resolvePointerAction({
@@ -42,6 +43,7 @@ export function startFrameRotation(
        bounds share whatever the rotation */
   const box = surface.getBoundingClientRect()
   const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  const sectionDrag = beginFrameSectionDrag([frame])
   const startRotation = frame.rotation ?? 0
   const startAngle = pointerAngle(center, { x: e.clientX, y: e.clientY })
   setDragging(true)
@@ -56,6 +58,7 @@ export function startFrameRotation(
     window.removeEventListener('pointercancel', cancel)
     window.removeEventListener('keydown', onKey, true)
     unsubscribe()
+    sectionDrag?.clear()
     setDragging(false)
   }
   const cancel = () => {
@@ -79,6 +82,7 @@ export function startFrameRotation(
     if (ev.pointerId !== e.pointerId) return
     const angle = pointerAngle(center, { x: ev.clientX, y: ev.clientY })
     const rotation = rotatedBy(startRotation, startAngle, angle, { snap: ev.shiftKey })
+    sectionDrag?.update('move')
     useStore.getState().patchFrameLocal(frame.id, { rotation })
     const f = useStore.getState().canvas?.frames.find((x) => x.id === frame.id)
     if (f) sendDrag(f.id, { id: f.id, x: f.x, y: f.y, width: f.width, height: f.height, rotation })
@@ -95,7 +99,7 @@ export function startFrameRotation(
     const before = { rotation: startRotation }
     if (isTemporaryFrame(frame.id)) recordUpdate(frame.id, before, { rotation }, true)
     else commitFrameGesture([{ frameId: frame.id, before, after: { rotation } }], true)
-    closePopovers()
+    dropPick()
   }
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)

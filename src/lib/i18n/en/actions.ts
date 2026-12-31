@@ -55,6 +55,7 @@ export const actions = {
 
   /* View */
   rulers: 'Rulers',
+  canvasSnapping: 'Canvas snapping',
   pixelGrid: 'Pixel grid',
   comments: 'Comments',
   outlines: 'Outlines',
@@ -78,6 +79,7 @@ export const actions = {
   /* Object */
   frameSelection: 'Frame selection',
   createComponent: 'Create component',
+  wrapInSection: 'Wrap in new section',
   group: 'Group selection',
   ungroup: 'Ungroup selection',
   groupName: 'Group',
@@ -151,18 +153,30 @@ export const actions = {
   shortcutsSearch: 'Search shortcuts',
   shortcutsEmpty: 'No shortcut matches “{query}”',
 
-  /* the find bar */
-  findLabel: 'Find in frames',
-  findPlaceholder: 'Find',
+  /* Find, in the Layers tab */
+  findLabel: 'Find',
+  findPlaceholder: 'Find…',
+  findOptions: 'Find options',
+  findAll: 'All',
+  findText: 'Text',
+  findFrame: 'Frame / Group',
+  findComponent: 'Component',
+  findInstance: 'Instance',
+  findImage: 'Image',
+  findShape: 'Shape',
+  findElsewhere: 'On other pages, by name',
+  findScope: 'Finds text, layers and frames on this page, and pages and frames by name on the others.',
+  findTotal: { one: '{count} result', other: '{count} results' },
   replacePlaceholder: 'Replace with',
   findCount: '{current} of {total}',
-  findNone: 'No results',
+  findNone: 'Nothing matches “{query}”.',
   matchCase: 'Match case',
+  wholeWords: 'Whole words',
   previousMatch: 'Previous match',
   nextMatch: 'Next match',
   replaceOne: 'Replace',
   replaceAll: 'Replace all',
-  showReplace: 'Show replace',
+  replaceLocked: 'Locked or part of a component, so it is not replaced',
   closeFind: 'Close find',
   replaced: { one: 'Replaced {count} match', other: 'Replaced {count} matches' },
 

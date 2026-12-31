@@ -55,6 +55,7 @@ export const actions: Catalog['actions'] = {
 
   /* View */
   rulers: 'Réguas',
+  canvasSnapping: 'Ajuste automático no canvas',
   pixelGrid: 'Grade de pixels',
   comments: 'Comentários',
   outlines: 'Contornos',
@@ -78,6 +79,7 @@ export const actions: Catalog['actions'] = {
   /* Object */
   frameSelection: 'Criar frame com a seleção',
   createComponent: 'Criar componente',
+  wrapInSection: 'Envolver em nova seção',
   group: 'Agrupar seleção',
   ungroup: 'Desagrupar seleção',
   groupName: 'Grupo',
@@ -151,18 +153,30 @@ export const actions: Catalog['actions'] = {
   shortcutsSearch: 'Buscar atalhos',
   shortcutsEmpty: 'Nenhum atalho corresponde a “{query}”',
 
-  /* the find bar */
-  findLabel: 'Localizar nos frames',
-  findPlaceholder: 'Localizar',
+  /* Find, in the Layers tab */
+  findLabel: 'Localizar',
+  findPlaceholder: 'Localizar…',
+  findOptions: 'Opções de busca',
+  findAll: 'Tudo',
+  findText: 'Texto',
+  findFrame: 'Frame / Grupo',
+  findComponent: 'Componente',
+  findInstance: 'Instância',
+  findImage: 'Imagem',
+  findShape: 'Forma',
+  findElsewhere: 'Em outras páginas, pelo nome',
+  findScope: 'Busca textos, camadas e frames nesta página e, nas outras, páginas e frames pelo nome.',
+  findTotal: { one: '{count} resultado', other: '{count} resultados' },
   replacePlaceholder: 'Substituir por',
   findCount: '{current} de {total}',
-  findNone: 'Nenhum resultado',
+  findNone: 'Nada corresponde a “{query}”.',
   matchCase: 'Diferenciar maiúsculas',
+  wholeWords: 'Palavras inteiras',
   previousMatch: 'Resultado anterior',
   nextMatch: 'Próximo resultado',
   replaceOne: 'Substituir',
   replaceAll: 'Substituir tudo',
-  showReplace: 'Mostrar substituição',
+  replaceLocked: 'Bloqueado ou parte de um componente, por isso não é substituído',
   closeFind: 'Fechar busca',
   replaced: { one: '{count} ocorrência substituída', other: '{count} ocorrências substituídas' },
 
