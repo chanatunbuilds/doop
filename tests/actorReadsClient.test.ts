@@ -14,8 +14,8 @@ import { frameHtmlReady } from '../src/lib/pages'
 import { useStore } from '../src/lib/store'
 import { until } from './support/until'
 
-/* A browser that reads frames' HTML from the canvas's actor (src/lib/actorReads.ts, step 7a of
-   .context/plans/actor-owns-writes.md), with the room and the actor played by the test: the room
+/* A browser that reads frames' HTML from the canvas's actor (src/lib/actorReads.ts,
+   .context/reference/actor-writes.md), with the room and the actor played by the test: the room
    sends frames without HTML, the actor's reads bring it; other people's and agents' writes come
    as the actor's events and are read; page switches, reconnects, components and streams. */
 
@@ -73,7 +73,7 @@ let holdReads: boolean
 let heldReads: { readId: string; ids: string[] }[]
 
 function meta({ html: _html, ...rest }: ActorFrame): WireFrame {
-  return rest as WireFrame
+  return rest
 }
 
 function canvas(): WireCanvas {
@@ -399,7 +399,7 @@ it('lets a stream’s chunk from the room end a frame’s wait, and keeps a read
   await until(() => heldReads.some((r) => r.ids.includes('d')))
   roomSays({
     type: 'frame:updated',
-    frame: { ...meta(frame('d', 'p1', '', 7)), html: '<p>chunk</p>' } as Frame,
+    frame: { ...meta(frame('d', 'p1', '', 7)), html: '<p>chunk</p>' },
     actor: agent,
   })
   expect(useStore.getState().pendingFrames.d).toBeUndefined()
@@ -543,7 +543,7 @@ it('reads again the frames using a component that changed, and a frame the serve
     id: 'btn',
     component: null,
     actor: { name: 'x', kind: 'agent', color: '#000' },
-  } as ServerMessage)
+  })
   await until(() => htmlOf('a')?.includes('new') === true)
   /* the same version: an instance rendered again from its component writes no frame */
   held.set('b', frame('b', 'p1', '<p>b rendered again</p>'))
@@ -566,7 +566,7 @@ it('shows a stream’s chunks from the room, heals a partial read, and reads the
   roomSays({ type: 'frame:streaming', frameId: 'a', active: true, actor: agent })
   roomSays({
     type: 'frame:updated',
-    frame: { ...meta(frame('a', 'p1', '', 2)), html: '<p>chunk</p>' } as Frame,
+    frame: { ...meta(frame('a', 'p1', '', 2)), html: '<p>chunk</p>' },
     actor: agent,
   })
   expect(htmlOf('a')).toBe('<p>chunk</p>')
@@ -687,11 +687,18 @@ it('keeps another tab’s instance edit out of undo when both room updates arriv
   }
 })
 
+/** Frame views, on a canvas not kept in an actor: the server answers every read (tests/actorViewsClient.test.ts has
+ *  one that is). */
 async function paged() {
   connect('c1')
   await until(() => room?.sent.some((m) => m.type === 'join'))
   expect(room!.sent[0]).toMatchObject({ frameViews: { mode: 'source', version: 1, ifEnabled: true } })
-  roomSays({ ...(init(false) as Extract<ServerMessage, { type: 'init' }>), frameViews: { mode: 'source', version: 1 } })
+  const joined = init(false) as Extract<ServerMessage, { type: 'init' }>
+  roomSays({
+    ...joined,
+    canvas: { ...joined.canvas, frameStore: undefined },
+    frameViews: { mode: 'source', version: 1 },
+  })
 }
 
 it('loads the active page nearest first, keeps it across pans and releases targeted reads on other pages', async () => {

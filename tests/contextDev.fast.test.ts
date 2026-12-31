@@ -5,8 +5,8 @@ import {
   prepareContextHtmlForRendering,
   scrapeContextSitemap,
   scrapeContextWebsiteHtml,
-} from '../server/contextDev.ts'
-import { WebsiteCaptureUnavailableError } from '../server/websiteAccess.ts'
+} from '../server/imports/contextDev.ts'
+import { WebsiteCaptureUnavailableError } from '../server/imports/websiteAccess.ts'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -86,7 +86,7 @@ describe('Context.dev rendered HTML client', () => {
       ),
     )
 
-    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause) => cause)
+    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(WebsiteCaptureUnavailableError)
     expect(error).toHaveProperty(
@@ -107,7 +107,7 @@ describe('Context.dev rendered HTML client', () => {
       ),
     )
 
-    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause) => cause)
+    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(Error)
     expect(error).not.toBeInstanceOf(WebsiteCaptureUnavailableError)
@@ -126,7 +126,7 @@ describe('Context.dev rendered HTML client', () => {
       jsonResponse({ error_code: errorCode, message: 'Cannot import this page' }, status),
     )
 
-    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause) => cause)
+    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(WebsiteCaptureUnavailableError)
     expect(error).toHaveProperty(
@@ -146,7 +146,7 @@ describe('Context.dev rendered HTML client', () => {
       }),
     )
 
-    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause) => cause)
+    const error = await scrapeContextWebsiteHtml('https://example.com', request).catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(WebsiteCaptureUnavailableError)
     expect(error).toHaveProperty('reason', 'Context.dev returned an unsafe final website URL')

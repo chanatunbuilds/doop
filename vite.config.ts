@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 import { frameRuntime } from './src/frame-runtime/vitePlugin.ts'
-import { fontPreload } from './scripts/vite/fontPreload.ts'
+import { fontPreload } from './scripts/vite/font-preload.ts'
 
 /* Dev ports. The defaults are the only ones anyone normally needs; the env
    overrides exist so a second worktree can run its own pair without fighting
@@ -13,32 +13,14 @@ const apiPort = Number(process.env.PORT || 4400)
 const webPort = Number(process.env.VITE_PORT || 4300)
 const api = `http://localhost:${apiPort}`
 
-/* Opt-in network access for the dev web UI. Unset, Vite keeps its localhost
-   default (the API server already binds every interface unless HOST is set);
-   set VITE_HOST — 0.0.0.0, a LAN/VPN address, or a hostname — to reach this
-   worktree's UI from another device, and VITE_ALLOWED_HOSTS for the hostnames
-   Vite should answer to beyond localhost/IPs (comma-separated; a leading dot
-   also allows subdomains). HOST, the address the API server binds, is the
-   fallback when VITE_HOST is unset, so one shell setting can cover both
-   processes; VITE_HOST wins when both are set. */
+/* Opt-in network access to the dev web UI; unset, Vite stays on localhost. VITE_HOST (falling back
+   to the API server's HOST) is the listen address. VITE_ALLOWED_HOSTS adds comma-separated hostnames
+   Vite answers to beyond localhost and IPs. */
 const webHost = process.env.VITE_HOST?.trim() || process.env.HOST?.trim() || undefined
 const allowedHosts = process.env.VITE_ALLOWED_HOSTS?.split(',')
   .map((host) => host.trim())
   .filter(Boolean)
 
-/* Test files are sorted into projects by name, and each project starts only what its files need:
-   a run of unit files starts no server template and no Chromium. A file that starts a server is
-   named *.server.test.ts, one that drives Chromium *.browser.test.ts (a browser file may start a
-   server too); tests/harness.ts and tests/browser.ts refuse a file in the wrong project.
-   Every other file is a unit file, run isolated (project unit): a fresh module graph per file, and
-   where a new file starts. Two names opt out of that:
-   - *.fast.test.ts (unit-fast) runs without isolation: a worker imports the modules once and runs
-     file after file on them. Such a file runs in Node and mocks, stubs and fakes nothing (vi.mock
-     binds a mock into modules a later file would import as they are); lint holds it to that
-     (scripts/lint-fast-tests.mjs).
-   - *.chrome.test.ts (chrome-unit) starts Chromium through the server's renderer
-     (server/screenshot.ts), in the test's own process. Their own project, so a run (or a CI shard)
-     of the other unit projects needs no browser installed. */
 const notTests = ['**/node_modules/**', '**/.claude/**']
 const serverTests = '{tests,addons/tests}/**/*.server.test.{ts,tsx}'
 const browserTests = '{tests,addons/tests}/**/*.browser.test.{ts,tsx}'

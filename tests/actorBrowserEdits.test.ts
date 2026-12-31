@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type {
   ActorFont,
   ActorFrame,
@@ -15,8 +15,8 @@ import type {
 } from '../actors/actor'
 import { until } from './support/until.ts'
 
-/* A browser's edit on a canvas whose writer is its actor (.context/plans/actor-owns-writes.md,
-   step 5b): run as the `write-frame` command the app API's save runs, with the settings the
+/* A browser's edit on a canvas whose writer is its actor (.context/reference/actor-writes.md):
+   run as the `write-frame` command the app API's save runs, with the settings the
    server sent (`configure`), answered to that browser and pushed to every socket as a
    `committed-write` from the browser.
    Against the local actor runtime (`bun run test:actors`); skipped without one. */
@@ -173,7 +173,7 @@ describe.skipIf(!ACTORS)('a browser’s edit on a canvas its actor writes', { ti
       code: 'needs',
       names: ['Shared'],
     })
-    expect(await browser.edit('one', { approval: null } as never)).toMatchObject({ code: 'refused' })
+    expect(await browser.edit('one', { approval: null })).toMatchObject({ code: 'refused' })
     expect(await actor.index()).toEqual(before)
     browser.close()
     /* a read-only socket is refused */
@@ -275,7 +275,7 @@ describe.skipIf(!ACTORS)('a browser’s edit on a canvas its actor writes', { ti
         from: { kind: 'html', name: 'Badge', html: '<span class="badge">New</span>' },
         by: 'Ada',
         ids: { components: ['cbadge00001'], frames: ['mainframe1'], page: 'page-comp', seed: 'seed-1' },
-      } as DryRunCommand,
+      },
       'component',
     )
     await run({ type: 'create-tokens', tokens: [{ name: 'brand', type: 'color', value: '#ff0000' }], by: 'Ada' }, 't')
@@ -305,7 +305,7 @@ describe.skipIf(!ACTORS)('a browser’s edit on a canvas its actor writes', { ti
           from: { kind: 'html', name: 'Badge', html: '<span class="badge">New</span>' },
           by: 'Ada',
           ids: { components: ['cbadge00002'], frames: ['mainframe2'], page: 'page-comp', seed: 'seed-2' },
-        } as DryRunCommand,
+        },
         { ...SETTINGS, pages: [PAGE, 'page-comp'], componentsPage: 'page-comp' },
         { requestId: 'component' },
       ),

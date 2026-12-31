@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 
 /* A bundler writes a stylesheet's url()s relative to the sheet, which sits
@@ -13,7 +13,7 @@ describe.skipIf(!findBrowserPath())('design-sync stylesheet urls', () => {
     const upload = page.waitForRequest((request) => request.url().includes('/ingest/') && request.method() === 'POST')
     await page.goto(fixtureUrl('syncCss.html'))
     await page.waitForFunction(() => 'doopSync' in window)
-    await page.evaluate(() => (window as unknown as { doopSync: { capture(): void } }).doopSync.capture())
+    await page.evaluate(() => (window as typeof window & { doopSync: { capture(): void } }).doopSync.capture())
 
     const { html } = JSON.parse((await upload).postData()!) as { html: string }
     expect(html).toContain('url("data:font/woff2;base64,')

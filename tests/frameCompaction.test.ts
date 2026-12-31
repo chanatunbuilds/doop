@@ -8,9 +8,10 @@ import { restingHtml } from '../shared/frameRest.ts'
 import { wakingHtml } from '../shared/frameWake.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import type { Frame } from '../shared/types.ts'
-import { priorState } from '../server/actions/versions.ts'
+import { priorState } from '../server/canvas/actions/versions.ts'
 import {
   deleteFrame,
+  dropFrameSaves,
   restFramesThrough,
   saveComponent,
   saveFrame,
@@ -18,26 +19,33 @@ import {
   saveFrameVersion,
   settleWrites,
 } from '../server/db/persist.ts'
-import { unloadHtml } from '../server/frameHtml.ts'
-import { frameMapOf, keepFrameMap } from '../server/frameMaps.ts'
-import { beginOperation, withinOperation } from '../server/workBudget.ts'
+import { forgetView, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
+import { frameMapOf, keepFrameMap, standingMap } from '../server/canvas/frames/frameMaps.ts'
+import { beginOperation, onOperation, withinOperation } from '../server/canvas/workBudget.ts'
 
-const insert = vi.hoisted(() => vi.fn())
+const insert = vi.hoisted(() => vi.fn<(row: unknown) => void>())
 vi.mock('../server/db/index.ts', async () => {
   const { frameVersions } = await import('../server/db/schema.ts')
   /* the queries the save path makes, all finding nothing */
   const found = async () => []
   const rows = { orderBy: () => ({ limit: found, offset: found }) }
-  return {
-    db: {
-      insert: (table: unknown) => ({
-        values: (row: unknown) =>
-          table === frameVersions ? insert(row) : { onConflictDoUpdate: async () => insert(row) },
-      }),
-      select: () => ({ from: () => ({ where: () => rows }) }),
-      delete: () => ({ where: async () => {} }),
-    },
+  const db = {
+    insert: (table: unknown) => ({
+      values: (row: unknown) =>
+        table === frameVersions
+          ? insert(row)
+          : /* a frame's row, written in one statement with what it uses (writeOutlined) */
+            {
+              onConflictDoUpdate: () => ({ returning: () => insert(row) }),
+              onConflictDoNothing: async () => insert(row),
+            },
+    }),
+    select: () => ({ from: () => ({ where: () => rows }) }),
+    delete: () => ({ where: async () => {} }),
+    execute: async () => {},
+    transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
   }
+  return { db }
 })
 
 restFramesThrough(() => [])
@@ -88,6 +96,14 @@ it('does not insert an old row after deletion, even if its id is reused', async 
   work.finish()
   await settleWrites(() => replacement)
   expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ html: 'replacement' }))
+})
+
+it('does not write the saves still waiting when their canvas is deleted', async () => {
+  const frame = large('of a deleted canvas')
+  saveFrame(frame)
+  dropFrameSaves([frame])
+  await settleWrites(() => frame)
+  expect(insert).not.toHaveBeenCalled()
 })
 
 it('cannot let an earlier compaction overwrite a newer save', async () => {
@@ -180,6 +196,161 @@ describe('a large frame edited again', () => {
     await settleWrites(() => undefined)
     expect(lastRow()).toBe(source)
     expect(conversions).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the map of a rendering made while it was converted, which saved nothing', async () => {
+    const frame: Frame = { ...large('rendered'), html: wakingHtml(source, [def], 'rendered') }
+    const work = pauseCompaction()
+    saveFrame(frame, true)
+    await work.started
+    /* as a component change leaves it (actions/propagation.ts): other HTML, no save */
+    const { view, map } = wakingMap(source.replace('Before', 'After'), [def], 'rendered')
+    frame.html = view
+    keepFrameMap(frame, map)
+    work.finish()
+    await settleWrites(() => frame)
+    expect(insert).toHaveBeenCalledTimes(1)
+    expect(frameMapOf(frame)?.source).toBe(map!.source)
+    expect(frame.html).toBe(view)
+  })
+
+  it('stores a frame held as its references, and the version an edit replaced, as they are', async () => {
+    const conversions = countConversions()
+    const operations: string[] = []
+    const stop = onOperation({ begin: ({ name }) => operations.push(name), end: () => {} })
+    try {
+      const frame: Frame = { ...large('held'), html: wakingHtml(source, [def], 'held') }
+      keepFrameMap(frame, wakingMap(source, [def], 'held').map)
+      const prior = priorState(frame)
+      expect(prior.standing).toBe(true)
+      saveFrame(frame, true)
+      await settleWrites(() => frame)
+      expect(lastRow()).toBe(source)
+      const version = { ...prior, id: 'v', frameId: frame.id, savedAt: 1, savedBy: 'Ada', htmlBytes: 1 }
+      saveFrameVersion(version, prior.map, prior.standing)
+      await settleWrites(() => undefined)
+      expect(lastRow()).toBe(source)
+      expect(conversions).not.toHaveBeenCalled()
+      expect(operations.filter((name) => name.startsWith('compact'))).toEqual([])
+    } finally {
+      stop()
+    }
+  })
+
+  it.each([
+    { where: 'markup', change: { template: def.template.replace('Buy', '<img src="/a/pic123.png">') } },
+    {
+      where: 'choices',
+      change: {
+        template: def.template.replace('>Buy', '><img data-doop-part="pic" data-doop-prop="pic">'),
+        props: [{ name: 'pic', type: 'enum' as const, options: ['/a/pic123.png'], default: '/a/pic123.png' }],
+      },
+    },
+    { where: 'nothing', change: {} },
+  ])('files the assets of a frame held as its references: named by $where', async ({ where, change }) => {
+    const filled = { ...def, ...change }
+    const using = { ...filled, template: filled.template.replace('<button ', `<button class="${'wide '.repeat(30)}" `) }
+    restFramesThrough(() => [using])
+    saveComponent('canvas', using, true)
+    const written: string[] = []
+    const stop = onOperation({ begin: ({ name }) => written.push(name), end: () => {} })
+    try {
+      const plain = source.replaceAll(/ label="[^"]*"/g, '')
+      const { view, map } = wakingMap(plain, [using], 'assets')
+      const frame: Frame = { ...large('assets'), html: view }
+      keepFrameMap(frame, map)
+      expect(standingMap(frame)).toBeDefined()
+      forgetView(frame)
+      saveFrame(frame, true)
+      await settleWrites(() => frame)
+      const refs = insert.mock.calls.map(([row]) => row).filter(Array.isArray)
+      expect(refs).toEqual(view.includes('/a/pic123.png') ? [[{ assetId: 'pic123', frameId: 'assets' }]] : [])
+      expect(view.includes('/a/pic123.png')).toBe(where !== 'nothing')
+      /* its HTML is written out to look for them only when it can hold one */
+      expect(written.filter((name) => name !== 'describe frame')).toEqual(
+        where === 'nothing' ? [] : ['write out frame assets'],
+      )
+    } finally {
+      stop()
+      restFramesThrough(() => [def])
+    }
+  })
+
+  it('leaves a design replaced whole to the worker, not written out to be compared', async () => {
+    const wide = { ...def, template: def.template.replace('<button ', `<button class="${'wide '.repeat(90)}" `) }
+    restFramesThrough(() => [wide])
+    saveComponent('canvas', wide, true)
+    const conversions = countConversions()
+    const written: string[] = []
+    const stop = onOperation({ begin: ({ name }) => written.push(name), end: () => {} })
+    try {
+      const { view, map } = wakingMap(source, [wide], 'replaced')
+      const frame: Frame = { ...large('replaced'), html: view }
+      keepFrameMap(frame, map)
+      expect(standingMap(frame)).toBeDefined()
+      forgetView(frame)
+      frame.html = view.replace('Before', 'After')
+      saveFrame(frame, true)
+      await settleWrites(() => frame)
+      expect(lastRow()).toBe(source.replace('Before', 'After'))
+      expect(conversions).toHaveBeenCalledTimes(1)
+      expect(written).not.toContain('write out frame replaced')
+    } finally {
+      stop()
+      restFramesThrough(() => [def])
+    }
+  })
+
+  describe('held as references to a component that has changed since', () => {
+    const wide = { ...def, template: def.template.replace('<button ', `<button class="${'wide '.repeat(90)}" `) }
+    const next = { ...wide, rev: 2, template: wide.template.replace('wide ', 'wider ') }
+
+    beforeAll(() => {
+      restFramesThrough(() => [next])
+      saveComponent('canvas', next, true)
+    })
+    afterAll(() => restFramesThrough(() => [def]))
+
+    function behind(id: string) {
+      const { view, map } = wakingMap(source, [wide], id)
+      const frame: Frame = { ...large(id), html: view }
+      keepFrameMap(frame, map)
+      expect(standingMap(frame)).toBeDefined()
+      forgetView(frame)
+      return { frame, view }
+    }
+
+    it('is written out by the worker, and stored as it shows', async () => {
+      const { frame, view } = behind('behind')
+      const written: string[] = []
+      const stop = onOperation({ begin: ({ name }) => written.push(name), end: () => {} })
+      try {
+        saveFrame(frame, true)
+        await settleWrites(() => frame)
+        expect(lastRow()).toBe(restingHtml(view, [next]))
+        expect(written).not.toContain('write out frame behind')
+      } finally {
+        stop()
+      }
+    })
+
+    it('stays deleted when that happens while the worker writes it out', async () => {
+      const { frame } = behind('deleted meanwhile')
+      let finish!: () => void
+      const paused = new Promise<void>((resolve) => (finish = resolve))
+      const worker = vi.spyOn(Piscina.prototype, 'run').mockImplementation(async () => {
+        await paused
+        throw new Error('nobody needs it now')
+      })
+      vi.spyOn(console, 'error').mockReturnValue()
+      saveFrame(frame, true)
+      await vi.waitFor(() => expect(worker).toHaveBeenCalled())
+      insert.mockClear()
+      deleteFrame(frame.id, frame.canvasId)
+      finish()
+      await settleWrites(() => undefined)
+      expect(insert).not.toHaveBeenCalled()
+    })
   })
 
   it('holds a map no longer than the page it is of', () => {
